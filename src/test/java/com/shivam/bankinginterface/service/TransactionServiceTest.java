@@ -24,6 +24,7 @@ class TransactionServiceTest {
         jdbc.update("delete from failed_transaction where transaction_id like 'TXN-S%'");
         jdbc.update("delete from bank_transaction where transaction_id like 'TXN-S%'");
         jdbc.update("update account set balance = 1000.00 where account_number = 'ACC1000001'");
+        jdbc.update("delete from rejected_request");
     }
 
     private TransactionRequest deposit(String id, String account, String amount) {
@@ -36,6 +37,9 @@ class TransactionServiceTest {
 
     private BigDecimal balance() {
         return jdbc.queryForObject("select balance from account where account_number = 'ACC1000001'", BigDecimal.class);
+    }
+    private int rejectedCount(String where) {
+        return jdbc.queryForObject("select count(*) from rejected_request where " + where, Integer.class);
     }
 
     @Test
@@ -114,5 +118,52 @@ class TransactionServiceTest {
         String channel = jdbc.queryForObject(
                 "select channel from bank_transaction where transaction_id = ?", String.class, "TXN-S7");
         assertEquals("INTERNET", channel);
+    }
+
+    @Test
+    void unknownTypeIsRejectedAndKeptAsRejectedRequest() {
+        TransactionRequest r = new TransactionRequest("TXN-S6", null, "ACC1000001",
+                new BigDecimal("10"), "REFUND", "ATM");
+
+        TransactionResult result = service.process(r);
+
+        assertEquals("REJECTED", result.status());
+        assertEquals("Invalid transaction type", result.reason());
+        assertEquals(0, count("bank_transaction", "TXN-S6"));
+        assertEquals(1, rejectedCount("transaction_id = 'TXN-S6'"));
+    }
+    @Test
+    void missingTransactionIdIsKeptAsRejectedRequest() {
+        TransactionRequest r = new TransactionRequest(null, null, "ACC1000001",
+                new BigDecimal("10"), "DEPOSIT", "ATM");
+
+        TransactionResult result = service.process(r);
+
+        assertEquals("REJECTED", result.status());
+        assertEquals("Missing transaction id", result.reason());
+        assertEquals(1, rejectedCount("transaction_id is null"));
+    }
+
+    @Test
+    void nullAmountIsRejectedAndKept() {
+        TransactionRequest r = new TransactionRequest("TXN-S8", null, "ACC1000001", null, "DEPOSIT", "ATM");
+
+        TransactionResult result = service.process(r);
+
+        assertEquals("REJECTED", result.status());
+        assertEquals("Invalid amount", result.reason());
+        assertEquals(1, rejectedCount("transaction_id = 'TXN-S8'"));
+    }
+
+    @Test
+    void invalidChannelIsRejectedAndKept() {
+        TransactionRequest r = new TransactionRequest("TXN-S9", null, "ACC1000001",
+                new BigDecimal("10"), "DEPOSIT", "FAX");
+
+        TransactionResult result = service.process(r);
+
+        assertEquals("REJECTED", result.status());
+        assertEquals("Invalid channel", result.reason());
+        assertEquals(1, rejectedCount("transaction_id = 'TXN-S9'"));
     }
 }

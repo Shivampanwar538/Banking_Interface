@@ -65,6 +65,19 @@ erDiagram
         varchar reason
         timestamp created_at
     }
+    REJECTED_REQUEST {
+        bigint id PK
+        varchar request_ref UK
+        varchar transaction_id
+        varchar type
+        varchar channel
+        varchar source_account
+        varchar destination_account
+        varchar amount
+        varchar error_category
+        varchar reason
+        timestamp created_at
+    }
 
 ```
 
