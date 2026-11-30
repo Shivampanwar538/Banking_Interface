@@ -14,15 +14,11 @@ import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/**
- * WHAT WE TEST: a failure after the debit undoes the debit and is recorded as FAILED.
- * WITH WHAT: a destination balance set to the DECIMAL(15,2) maximum, so the credit fails in MySQL;
- *            balances are re-read through separate connections after the service returns.
- */
+
 @SpringBootTest
 @ActiveProfiles("test")
 class TransferRollbackTest {
-    private static final String MAX_BALANCE = "9999999999999.99";   // the largest value DECIMAL(15,2) can hold
+    private static final String MAX_BALANCE = "9999999999999.99";
 
     @Autowired TransactionService service;
     @Autowired JdbcTemplate jdbc;
