@@ -41,8 +41,7 @@ public class TransactionService {
     private TransactionResult handle(TransactionRequest request, long start) {
         String id = request.transactionId();
         if (id == null || id.isBlank()) {
-            log.warn("result=REJECTED category=VALIDATION reason=Missing transaction id");
-            return new TransactionResult(id, "REJECTED", "Missing transaction id");
+            return malformed(request, "REJECTED", ErrorCategory.VALIDATION, "Missing transaction id", start);
         }
         TransactionRequest r = withChannel(request);
         if (transactions.existsByTransactionId(id)) {
@@ -72,20 +71,15 @@ public class TransactionService {
                 r.amount(), r.type(), "INTERNET");
     }
 
-    private TransactionResult recorded(TransactionRequest r, String status, ErrorCategory category,
-                                       String reason, long start) {
+    private TransactionResult recorded(TransactionRequest r, String status, ErrorCategory category, String reason, long start) {
         try {
             recorder.record(r, status, category, reason, elapsedMs(start));
         } catch (DuplicateKeyException e) {
             return duplicate(r.transactionId(), start);
         } catch (RuntimeException e) {
-            log.warn("Could not store {} record: {}", status, e.getClass().getSimpleName());
+            return malformed(r, status, category, reason, start);
         }
-        if (status.equals("FAILED")) {
-            log.error("result=FAILED durationMs={} category={} reason={}", elapsedMs(start), category, reason);
-        } else {
-            log.warn("result=REJECTED durationMs={} category={} reason={}", elapsedMs(start), category, reason);
-        }
+        logOutcome(status, category, reason, start, "-");
         return new TransactionResult(r.transactionId(), status, reason);
     }
 
@@ -108,5 +102,26 @@ public class TransactionService {
             return "****";
         }
         return "****" + account.substring(account.length() - 4);
+    }
+    private TransactionResult malformed(TransactionRequest r, String status, ErrorCategory category, String reason, long start) {
+        try {
+            String ref = recorder.recordMalformed(r, category, reason);
+            logOutcome(status, category, reason, start, ref);
+            return new TransactionResult(r.transactionId(), status, reason);
+        } catch (RuntimeException e) {
+            log.error("result=FAILED durationMs={} category={} reason=Request could not be stored",
+                    elapsedMs(start), ErrorCategory.SYSTEM_ERROR);
+            return new TransactionResult(r.transactionId(), "FAILED",
+                    ErrorCategory.SYSTEM_ERROR.getDefaultMessage());
+        }
+    }
+    private void logOutcome(String status, ErrorCategory category, String reason, long start, String requestRef) {
+        String message ="result={} durationMs={} category={} reason={} requestRef={}";
+        if (status.equals("FAILED")) {
+            log.error(message, status, elapsedMs(start), category, reason, requestRef);
+        }
+        else{
+            log.warn(message, status, elapsedMs(start), category, reason, requestRef);
+        }
     }
 }

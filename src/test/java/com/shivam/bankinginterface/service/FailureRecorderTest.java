@@ -67,4 +67,15 @@ class FailureRecorderTest {
 
         assertThrows(DuplicateKeyException.class, () -> rejectInsufficient("TXN-R4"));
     }
+    @Test
+    void malformedRequestGoesOnlyToRejectedRequest() {
+        TransactionRequest r = new TransactionRequest("TXN-R5", null, "ACC1000001",
+                new BigDecimal("10"), "REFUND", "ATM");
+
+        String ref = recorder.recordMalformed(r, ErrorCategory.VALIDATION, "Invalid transaction type");
+
+        assertEquals(1, jdbc.queryForObject(
+                "select count(*) from rejected_request where request_ref = ?", Integer.class, ref));
+        assertEquals(0, count("bank_transaction", "TXN-R5"));
+    }
 }
