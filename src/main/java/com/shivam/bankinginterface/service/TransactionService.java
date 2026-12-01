@@ -7,7 +7,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Service
 public class TransactionService {
@@ -17,6 +21,11 @@ public class TransactionService {
     private final TransactionExecutor executor;
     private final FailureRecorder recorder;
     private final BankTransactionRepository transactions;
+
+    private final AtomicInteger retries = new AtomicInteger();
+    private final AtomicInteger successfulRetries = new AtomicInteger();
+    public int getRetries() { return retries.get(); }
+    public int getSuccessfulRetries() { return successfulRetries.get(); }
 
     public TransactionService(TransactionValidator validator, TransactionExecutor executor,
                               FailureRecorder recorder, BankTransactionRepository transactions) {
@@ -50,7 +59,7 @@ public class TransactionService {
         try {
             validator.validate(r);
             log.debug("Validation passed");
-            executor.execute(r);
+            executeWithRetry(r);
             log.info("result=SUCCESS durationMs={} category=-", elapsedMs(start));
             return new TransactionResult(id, "SUCCESS", "Processed successfully");
         } catch (DuplicateKeyException e) {
@@ -122,6 +131,40 @@ public class TransactionService {
         }
         else{
             log.warn(message, status, elapsedMs(start), category, reason, requestRef);
+        }
+    }
+
+    private static final int MAX_ATTEMPTS = 3;
+
+    private void executeWithRetry(TransactionRequest r) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                if (attempt > 1) retries.incrementAndGet();
+
+                executor.execute(r);
+
+                if (attempt > 1) {
+                    successfulRetries.incrementAndGet();
+                    log.warn("Retry successful | Attempt={}/{}", attempt, MAX_ATTEMPTS);
+                }
+
+                return;
+            } catch (PessimisticLockingFailureException e) {
+                if (attempt >= MAX_ATTEMPTS) {
+                    throw e;
+                }
+
+                log.warn("Lock conflict, retrying attempt={}/{}",
+                        attempt + 1, MAX_ATTEMPTS);
+
+                try {
+                    Thread.sleep(ThreadLocalRandom.current()
+                            .nextLong(5, 26) * attempt);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
         }
     }
 }
