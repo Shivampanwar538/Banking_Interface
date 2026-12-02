@@ -63,6 +63,12 @@ class BenchmarkTest {
     }
 
     @AfterEach
+    void cleanup() {
+        if (!Boolean.getBoolean("benchmark.keep")) {
+            removeAll();
+        }
+    }
+
     void removeAll() {
         cleanRows();
         jdbc.update("delete from account where account_number like 'BNC%'");

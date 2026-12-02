@@ -100,3 +100,33 @@
 | Workers | Total ms | Success | Rejected | Failed | Duplicate | TPS | Row-lock waits | Row-lock wait ms | Retries | Successful Retries |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 20 | 42399 | 49200 | 300 | 0 | 500 | 1179 | 2771 | 20045 |0 | 0 |
+# Benchmark results
+
+- Date: 2026-12-02T18:38:38.960810900
+- Java: 17.0.2, OS: Windows 11, CPU cores: 12
+- MySQL: 8.0.46
+- Workload: 50000 requests, seed 42, 200 accounts, queue limit 1000, connection pool 25, log level WARN
+
+| Workers | Total ms | Success | Rejected | Failed | Duplicate | TPS | Row-lock waits | Row-lock wait ms | Retries | Successful Retries |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 20 | 33267 | 49200 | 300 | 0 | 500 | 1503 | 16895 | 154211 |0 | 0 |
+# Benchmark results
+
+- Date: 2026-12-02T19:21:00.046431300
+- Java: 17.0.2, OS: Windows 11, CPU cores: 12
+- MySQL: 8.0.46
+- Workload: 50000 requests, seed 42, 200 accounts, queue limit 1000, connection pool 25, log level WARN
+
+| Workers | Total ms | Success | Rejected | Failed | Duplicate | TPS | Row-lock waits | Row-lock wait ms | Retries | Successful Retries |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 20 | 33481 | 49200 | 300 | 0 | 500 | 1493 | 17030 | 156201 |0 | 0 |
+# Benchmark results
+
+- Date: 2026-12-02T19:27:16.318870100
+- Java: 17.0.2, OS: Windows 11, CPU cores: 12
+- MySQL: 8.0.46
+- Workload: 50000 requests, seed 42, 200 accounts, queue limit 1000, connection pool 25, log level WARN
+
+| Workers | Total ms | Success | Rejected | Failed | Duplicate | TPS | Row-lock waits | Row-lock wait ms | Retries | Successful Retries |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 20 | 32181 | 49200 | 300 | 0 | 500 | 1554 | 16946 | 149518 |1 | 1 |

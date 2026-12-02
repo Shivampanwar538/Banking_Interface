@@ -94,7 +94,6 @@ public class ReportRepository {
                 group by x.account_number
                 having count(*) > :min
                 order by transactions desc
-                limit 200
                 """.formatted(VOLUME, accountScope(branchId));
 
         return jdbc.queryForList(sql, params);
@@ -135,7 +134,6 @@ public class ReportRepository {
                 %s
                 group by date_format(t.created_at, '%%Y-%%m-%%d'), t.type
                 order by `day` desc, t.type
-                limit 366
                 """.formatted(scope(branchId, "t"));
 
         return jdbc.queryForList(sql, branchParams(branchId));
@@ -184,7 +182,7 @@ public class ReportRepository {
 
         Map<String, Object> paged = new HashMap<>(params);
         paged.put("limit", safeSize);
-        paged.put("offset", safePage * safeSize);
+        paged.put("offset", (long) safePage * safeSize);
 
         String sql = """
                 select %s
@@ -299,7 +297,7 @@ public class ReportRepository {
                 from bank_transaction t
                 where t.status = 'SUCCESS'
                 and t.type in ('DEPOSIT', 'WITHDRAWAL')
-                and t.created_at >= now() - interval 30 day
+                and t.created_at >= now() - interval 15 day
                 %s
                 group by date_format(t.created_at, '%%Y-%%m-%%d'), t.type
                 order by `day`
