@@ -90,3 +90,13 @@
 | 5 | 102143 | 49200 | 300 | 0 | 500 | 490 | 5082 | 22759 |0 | 0 |
 | 10 | 59426 | 49200 | 300 | 0 | 500 | 841 | 9740 | 61856 |0 | 0 |
 | 20 | 39742 | 49200 | 300 | 0 | 500 | 1258 | 17488 | 181626 |0 | 0 |
+# Benchmark results
+
+- Date: 2026-12-01T23:27:24.454250200
+- Java: 17.0.2, OS: Windows 11, CPU cores: 12
+- MySQL: 8.0.46
+- Workload: 50000 requests, seed 42, 2000 accounts, queue limit 1000, connection pool 25, log level WARN
+
+| Workers | Total ms | Success | Rejected | Failed | Duplicate | TPS | Row-lock waits | Row-lock wait ms | Retries | Successful Retries |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 20 | 42399 | 49200 | 300 | 0 | 500 | 1179 | 2771 | 20045 |0 | 0 |
