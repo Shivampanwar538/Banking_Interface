@@ -14,7 +14,7 @@ import java.util.Map;
 public class ApiExceptionHandler {
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<Map<String, String>> forbidden(AccessDeniedException e) {
-        return body(HttpStatus.FORBIDDEN, "FORBIDDEN", e.getMessage());
+        return body(HttpStatus.FORBIDDEN, "FORBIDDEN", "You are not allowed to do this");
     }
 
     @ExceptionHandler(BadRequestException.class)
