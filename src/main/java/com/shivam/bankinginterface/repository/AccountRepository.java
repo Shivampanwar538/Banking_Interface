@@ -33,4 +33,11 @@ public class AccountRepository {
         String sql = "SELECT account_id, customer_id, branch_id, account_number, balance, status FROM account WHERE account_id = ? FOR UPDATE";
         return jdbcTemplate.query(sql, mapper, accountId).stream().findFirst();
     }
+    public boolean customerHasAccountInBranch(long customerId, long branchId) {
+        Integer n = jdbcTemplate.queryForObject(
+                """
+                        select count(*) from account where customer_id = ? and branch_id = ?
+                        """, Integer.class, customerId, branchId);
+        return n != null && n > 0;
+    }
 }

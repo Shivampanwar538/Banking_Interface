@@ -11,10 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * WHAT WE TEST: users are stored and read back correctly, and the table's constraints hold.
- * WITH WHAT: the real MySQL test schema; each test is rolled back by @Transactional.
- */
+
 @SpringBootTest
 @ActiveProfiles("test")
 @Transactional

@@ -15,12 +15,7 @@ import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * WHAT WE TEST: a 500-request run on 5 workers keeps the books consistent (the trial run before the big benchmark).
- * WITH WHAT: the generator and SimulationRunner against the bankinginterface_test schema, using seed accounts 1 to 10,
- *            then checks outcome counts, no negative balance, and that total money matches the successful deposits
- *            and withdrawals.
- */
+
 @SpringBootTest
 @ActiveProfiles("test")
 class SimulationSmokeTest {

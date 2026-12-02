@@ -5,10 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * WHAT WE TEST: the new-password rules and the temporary password generator.
- * WITH WHAT: plain JUnit on the two helper classes; no Spring, no database.
- */
+
 class PasswordToolsTest {
     @Test void acceptsAStrongPassword() {
         assertDoesNotThrow(() -> PasswordRules.validate("Better@6789", "Old@12345"));

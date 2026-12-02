@@ -14,10 +14,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * WHAT WE TEST: every report query runs, returns the planned rows, pages correctly and respects the branch scope.
- * WITH WHAT: the real MySQL test schema; RPT-prefixed rows are inserted and rolled back by @Transactional.
- */
+
 @SpringBootTest
 @ActiveProfiles("test")
 @Transactional

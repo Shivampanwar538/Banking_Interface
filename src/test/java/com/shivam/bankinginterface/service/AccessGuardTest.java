@@ -1,0 +1,109 @@
+package com.shivam.bankinginterface.service;
+
+import com.shivam.bankinginterface.model.Account;
+import com.shivam.bankinginterface.model.AppUser;
+import com.shivam.bankinginterface.model.TransactionRequest;
+import com.shivam.bankinginterface.repository.AccountRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.access.AccessDeniedException;
+
+import java.math.BigDecimal;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+
+class AccessGuardTest {
+    private final AccountRepository accounts = mock(AccountRepository.class);
+    private final AccessGuard guard = new AccessGuard(accounts);
+
+    private final AppUser admin = new AppUser(1, "admin", "x", "ADMIN", null, null, false);
+    private final AppUser manager = new AppUser(2, "mgr", "x", "BRANCH_MANAGER", null, 7L, false);
+    private final AppUser customer = new AppUser(3, "cust", "x", "CUSTOMER", 5L, null, false);
+
+    private void stub(String number, long customerId, long branchId) {
+        when(accounts.findByAccountNumber(number)).thenReturn(
+                Optional.of(new Account(10, customerId, branchId, number, BigDecimal.ZERO, "ACTIVE")));
+    }
+
+    private TransactionRequest request(String type, String source, String destination) {
+        return new TransactionRequest("T1", source, destination, BigDecimal.TEN, type, "ATM");
+    }
+
+    @Test void adminSeesAllBranches() { assertNull(guard.reportBranch(admin)); }
+    @Test void managerReportsAreLimitedToTheirBranch() { assertEquals(Long.valueOf(7), guard.reportBranch(manager)); }
+    @Test void customerHasNoAggregateReports() {
+        assertThrows(AccessDeniedException.class, () -> guard.reportBranch(customer));
+    }
+
+    @Test
+    void customerSeesOnlyOwnAccounts() {
+        stub("OWN", 5, 1);
+        stub("OTHER", 6, 1);
+
+        assertDoesNotThrow(() -> guard.checkAccount(customer, "OWN"));
+        assertThrows(AccessDeniedException.class, () -> guard.checkAccount(customer, "OTHER"));
+    }
+
+    @Test
+    void managerSeesOnlyTheirBranchAccounts() {
+        stub("HERE", 6, 7);
+        stub("ELSEWHERE", 6, 8);
+
+        assertDoesNotThrow(() -> guard.checkAccount(manager, "HERE"));
+        assertThrows(AccessDeniedException.class, () -> guard.checkAccount(manager, "ELSEWHERE"));
+    }
+
+    @Test
+    void unknownAccountIsDeniedForNonAdmins() {
+        assertThrows(AccessDeniedException.class, () -> guard.checkAccount(customer, "NOPE"));
+    }
+    @Test
+    void adminNeedsNoLookup() {
+        assertDoesNotThrow(() -> guard.checkAccount(admin, "ANY"));
+
+        verifyNoInteractions(accounts);
+    }
+
+    @Test
+    void customerSeesOnlyTheirOwnHistory() {
+        assertDoesNotThrow(() -> guard.checkCustomer(customer, 5));
+        assertThrows(AccessDeniedException.class, () -> guard.checkCustomer(customer, 6));
+    }
+    @Test
+    void managerSeesCustomersOfTheirBranch() {
+        when(accounts.customerHasAccountInBranch(6, 7)).thenReturn(true);
+
+        assertDoesNotThrow(() -> guard.checkCustomer(manager, 6));
+        assertThrows(AccessDeniedException.class, () -> guard.checkCustomer(manager, 9));
+    }
+
+    @Test
+    void customerMayDepositOnlyIntoOwnAccount() {
+        stub("OWN", 5, 1);
+        stub("OTHER", 6, 1);
+
+        assertDoesNotThrow(() -> guard.checkSubmit(customer, request("DEPOSIT", null, "OWN")));
+        assertThrows(AccessDeniedException.class, () -> guard.checkSubmit(customer, request("DEPOSIT", null, "OTHER")));
+    }
+    @Test
+    void customerMayTransferOnlyFromOwnAccountButToAnyone() {
+        stub("OWN", 5, 1);
+        stub("OTHER", 6, 1);
+
+        assertDoesNotThrow(() -> guard.checkSubmit(customer, request("TRANSFER", "OWN", "OTHER")));
+        assertThrows(AccessDeniedException.class,
+                () -> guard.checkSubmit(customer, request("TRANSFER", "OTHER", "OWN")));
+    }
+    @Test
+    void aMissingAccountIsLeftToTheValidator() {
+        assertDoesNotThrow(() -> guard.checkSubmit(customer, request("DEPOSIT", null, null)));
+    }
+    @Test
+    void adminMaySubmitAnything() {
+        assertDoesNotThrow(() -> guard.checkSubmit(admin, request("WITHDRAWAL", "ANY", null)));
+
+        verifyNoInteractions(accounts);
+    }
+}
