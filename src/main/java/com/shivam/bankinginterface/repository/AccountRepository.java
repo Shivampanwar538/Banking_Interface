@@ -40,4 +40,9 @@ public class AccountRepository {
                         """, Integer.class, customerId, branchId);
         return n != null && n > 0;
     }
+    public int updateStatus(long accountId, String status) {
+        return jdbcTemplate.update("""
+            update account set status = ? where account_id = ?
+            """, status, accountId);
+    }
 }
