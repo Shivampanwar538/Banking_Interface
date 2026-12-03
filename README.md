@@ -1,6 +1,6 @@
 # Multi-Threaded Banking Transaction Processing System
 
-A Java-based miniature banking system. It supports concurrent transaction processing, database-backed balances, idempotency, structured logs, audit trails and role-based banking reports.
+A Java-based miniature banking system designed for concurrent, reliable and auditable transaction processing. It supports concurrent transaction processing, database-backed balances, idempotency, structured logs, audit trails and role-based banking reports.
 
 ## Features
 
