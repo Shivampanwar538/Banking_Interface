@@ -1,0 +1,135 @@
+package com.shivam.bankinginterface.security;
+
+import com.shivam.bankinginterface.repository.AppUserRepository;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+
+import java.net.CookieManager;
+import java.net.HttpCookie;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "management.server.port=-1")
+@ActiveProfiles("test")
+class AuthHttpTest {
+    private static final String PASSWORD = "Test@12345";
+
+    @Value("${local.server.port}") int port;
+    @Autowired AppUserRepository users;
+    @Autowired PasswordEncoder encoder;
+    @Autowired JdbcTemplate jdbc;
+
+    private final CookieManager cookies = new CookieManager();
+    private final HttpClient client = HttpClient.newBuilder().cookieHandler(cookies).build();
+
+    @BeforeEach
+    void createUsers() {
+        removeUsers();
+        String hash = encoder.encode(PASSWORD);
+        users.insert("http-test-admin", hash, "ADMIN", null, null, false);
+        users.insert("http-test-customer", hash, "CUSTOMER", 2L, null, false);
+        users.insert("http-test-newbie", hash, "CUSTOMER", 3L, null, true);
+    }
+
+    @AfterEach
+    void removeUsers() {
+        jdbc.update("""
+                delete from app_user where username like 'http-test-%'
+                """);
+    }
+
+    private URI uri(String path) {
+        return URI.create("http://localhost:" + port + path);
+    }
+
+    private HttpResponse<String> get(String path) throws Exception {
+        return client.send(HttpRequest.newBuilder(uri(path)).GET().build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private String xsrfToken() throws Exception {
+        get("/api/auth/csrf");
+        return cookies.getCookieStore().getCookies().stream()
+                .filter(c -> c.getName().equals("XSRF-TOKEN")).map(HttpCookie::getValue).findFirst().orElseThrow();
+    }
+
+    private HttpResponse<String> postJson(String path, String json, boolean withToken) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(uri(path))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json));
+        if (withToken) {
+            request.header("X-XSRF-TOKEN", xsrfToken());
+        }
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> login(String username, String password) throws Exception {
+        return postJson("/api/auth/login", "{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}", true);
+    }
+
+    @Test
+    void reportsNeedALogin() throws Exception {
+        assertEquals(401, get("/api/reports/top-accounts").statusCode());
+    }
+
+    @Test
+    void wrongPasswordAndMissingCsrfTokenAreRefused() throws Exception {
+        assertEquals(401, login("http-test-admin", "wrong").statusCode());
+        assertEquals(403, postJson("/api/auth/login",
+                "{\"username\":\"http-test-admin\",\"password\":\"" + PASSWORD + "\"}", false).statusCode());
+    }
+
+    @Test
+    void adminLogsInAndReadsReports() throws Exception {
+        assertEquals(200, login("http-test-admin", PASSWORD).statusCode());
+
+        assertTrue(get("/api/auth/me").body().contains("\"role\":\"ADMIN\""));
+        assertEquals(200, get("/api/reports/top-accounts").statusCode());
+    }
+
+    @Test
+    void customerCannotOpenAggregateReports() throws Exception {
+        assertEquals(200, login("http-test-customer", PASSWORD).statusCode());
+
+        assertEquals(403, get("/api/reports/top-accounts").statusCode());
+    }
+
+    @Test
+    void temporaryPasswordMustBeChangedFirst() throws Exception {
+        assertEquals(200, login("http-test-newbie", PASSWORD).statusCode());
+
+        HttpResponse<String> blocked = get("/api/reports/customer-history/3");
+        assertEquals(403, blocked.statusCode());
+        assertTrue(blocked.body().contains("PASSWORD_CHANGE_REQUIRED"));
+
+        HttpResponse<String> changed = postJson("/api/auth/password",
+                "{\"currentPassword\":\"" + PASSWORD + "\",\"newPassword\":\"Better@6789\"}", true);
+        assertEquals(200, changed.statusCode());
+        assertEquals(200, get("/api/reports/customer-history/3").statusCode());
+    }
+    @Test
+    void adminCannotSubmitTransactions() throws Exception {
+        assertEquals(200, login("http-test-admin", PASSWORD).statusCode());
+
+        assertEquals(403, postJson("/api/transactions", """
+            {
+                "transactionId": "HTTP-ADMIN-DENIED",
+                "type": "DEPOSIT",
+                "channel": "BRANCH",
+                "destinationAccount": "ACC1000002",
+                "amount": 100
+            }
+            """, true).statusCode());
+    }
+}

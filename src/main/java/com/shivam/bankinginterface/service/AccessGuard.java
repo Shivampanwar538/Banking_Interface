@@ -55,8 +55,8 @@ public class AccessGuard {
     }
 
     public void checkSubmit(AppUser user, TransactionRequest request) {
-        if (ADMIN.equals(user.role())) {
-            return;
+        if (!MANAGER.equals(user.role()) && !CUSTOMER.equals(user.role())) {
+            throw denied();
         }
         String account = "DEPOSIT".equals(request.type()) ? request.destinationAccount() : request.sourceAccount();
         if (account != null && !account.isBlank()) {

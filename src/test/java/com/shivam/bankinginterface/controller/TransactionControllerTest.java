@@ -21,8 +21,7 @@ class TransactionControllerTest {
     private final TransactionService service = mock(TransactionService.class);
     private final AccessGuard guard = mock(AccessGuard.class);
     private final TransactionController controller = new TransactionController(service, guard);
-    private final AppUserDetails me = new AppUserDetails(new AppUser(1, "admin", "x", "ADMIN", null, null, false));
-
+    private final AppUserDetails me = new AppUserDetails(new AppUser(1, "customer", "x", "CUSTOMER", 2L, null, false));
     private TransactionRequest request() {
         return new TransactionRequest("T1", null, "ACC1", new BigDecimal("10"), "DEPOSIT", "ATM");
     }

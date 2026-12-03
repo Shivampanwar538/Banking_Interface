@@ -101,9 +101,28 @@ class AccessGuardTest {
         assertDoesNotThrow(() -> guard.checkSubmit(customer, request("DEPOSIT", null, null)));
     }
     @Test
-    void adminMaySubmitAnything() {
-        assertDoesNotThrow(() -> guard.checkSubmit(admin, request("WITHDRAWAL", "ANY", null)));
+    void adminCannotSubmitTransactions() {
+        assertThrows(AccessDeniedException.class,
+                () -> guard.checkSubmit(admin, request("DEPOSIT", null, "ANY")));
+
+        assertThrows(AccessDeniedException.class,
+                () -> guard.checkSubmit(admin, request("WITHDRAWAL", "ANY", null)));
+
+        assertThrows(AccessDeniedException.class,
+                () -> guard.checkSubmit(admin, request("TRANSFER", "ANY", "OTHER")));
 
         verifyNoInteractions(accounts);
+    }
+    @Test
+    void managerMaySubmitOnlyFromOwnBranch() {
+        stub("HERE", 6, 7);
+        stub("ELSEWHERE", 6, 8);
+
+        assertDoesNotThrow(() -> guard.checkSubmit(
+                manager, request("WITHDRAWAL", "HERE", null)));
+
+        assertThrows(AccessDeniedException.class,
+                () -> guard.checkSubmit(
+                        manager, request("WITHDRAWAL", "ELSEWHERE", null)));
     }
 }
