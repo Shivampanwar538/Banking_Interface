@@ -132,4 +132,48 @@ class AuthHttpTest {
             }
             """, true).statusCode());
     }
+    @Test
+    void profileRequiresAuthentication() throws Exception {
+        assertEquals(401, get("/api/me/profile").statusCode());
+    }
+
+    @Test
+    void customerCanReadOwnProfile() throws Exception {
+        assertEquals(200,
+                login("http-test-customer", PASSWORD).statusCode());
+
+        HttpResponse<String> response = get("/api/me/profile");
+
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("\"customer_id\":2"));
+        assertFalse(response.body().contains("password"));
+    }
+
+    @Test
+    void adminProfileContainsNoCustomerDetails() throws Exception {
+        assertEquals(200,
+                login("http-test-admin", PASSWORD).statusCode());
+
+        HttpResponse<String> response = get("/api/me/profile");
+
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("\"role\":\"ADMIN\""));
+        assertFalse(response.body().contains("customer_id"));
+        assertFalse(response.body().contains("password"));
+    }
+
+    @Test
+    void managerProfileContainsOwnBranch() throws Exception {
+        users.insert("http-test-manager", encoder.encode(PASSWORD),
+                "BRANCH_MANAGER", null, 1L, false);
+
+        assertEquals(200,
+                login("http-test-manager", PASSWORD).statusCode());
+
+        HttpResponse<String> response = get("/api/me/profile");
+
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("\"branch_id\":1"));
+        assertFalse(response.body().contains("customer_id"));
+    }
 }

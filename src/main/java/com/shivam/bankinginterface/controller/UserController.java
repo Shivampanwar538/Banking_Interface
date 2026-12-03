@@ -5,6 +5,8 @@ import com.shivam.bankinginterface.security.AppUserDetails;
 import com.shivam.bankinginterface.service.OnboardingService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import com.shivam.bankinginterface.model.AppUser;
+import java.util.LinkedHashMap;
 
 import java.util.List;
 import java.util.Map;
@@ -51,5 +53,23 @@ public class UserController {
     public Map<String, String> additionalAccount(@AuthenticationPrincipal AppUserDetails me,
                                                  @PathVariable long customerId) {
         return Map.of("accountNumber", onboarding.openAdditionalAccount(me.user(), customerId));
+    }
+    @GetMapping("/me/profile")
+    public Map<String, Object> profile(
+            @AuthenticationPrincipal AppUserDetails me) {
+
+        AppUser user = me.user();
+
+        Map<String, Object> profile = new LinkedHashMap<>();
+        profile.put("username", user.username());
+        profile.put("role", user.role());
+
+        if ("CUSTOMER".equals(user.role())) {
+            profile.putAll(repository.customerProfile(user.customerId()));
+        } else if ("BRANCH_MANAGER".equals(user.role())) {
+            profile.putAll(repository.branchProfile(user.branchId()));
+        }
+
+        return profile;
     }
 }

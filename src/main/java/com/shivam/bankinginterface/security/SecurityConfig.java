@@ -45,7 +45,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/", "/login", "/dashboard", "/admin", "/manager", "/transactions", "/history", "/accounts",
                                 "/walk-in", "/branches", "/staff", "/change-password", "/app.html", "/app.css", "/app.js",
-                                "/favicon.ico", "/error").permitAll()
+                                "/favicon.ico", "/error","/profile").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/api/auth/login", "/api/auth/csrf").permitAll()
                         .requestMatchers("/api/walk-in", "/api/walk-in/**").hasRole("BRANCH_MANAGER")

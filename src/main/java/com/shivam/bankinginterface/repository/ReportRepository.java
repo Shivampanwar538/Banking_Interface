@@ -240,7 +240,7 @@ public class ReportRepository {
         paged.put("offset", safePage * safeSize);
 
         String sql = """
-                select a.account_number,
+                select %s a.account_number,
                        concat(c.first_name, ' ', c.last_name) as customer,
                        b.name as branch,
                        a.balance,
@@ -248,7 +248,7 @@ public class ReportRepository {
                 %s
                 order by a.account_id
                 limit :limit offset :offset
-                """.formatted(from);
+                """.formatted(customerId == null ? "a.customer_id," : "", from);
 
         List<Map<String, Object>> rows = jdbc.queryForList(sql, paged);
 

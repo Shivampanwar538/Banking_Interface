@@ -34,3 +34,8 @@ build/
 
 ### logs ###
 logs/
+
+# Generated demo credentials
+demo_cred/
+bms-demo-logins.tsv
+bms-demo-customer-logins.tsv

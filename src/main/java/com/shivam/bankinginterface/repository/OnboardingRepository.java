@@ -77,4 +77,21 @@ public class OnboardingRepository {
                 Integer.class, customerId);
         return count != null && count > 0;
     }
+    public Map<String, Object> customerProfile(long customerId) {
+        return jdbcTemplate.queryForMap("""
+            select customer_id, first_name, last_name,
+                   email, phone_number, date_of_birth, address
+            from customer
+            where customer_id = ?
+            """, customerId);
+    }
+
+    public Map<String, Object> branchProfile(long branchId) {
+        return jdbcTemplate.queryForMap("""
+            select branch_id, name as branch_name,
+                   ifsc_code, city, state
+            from branch
+            where branch_id = ?
+            """, branchId);
+    }
 }

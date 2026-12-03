@@ -101,9 +101,8 @@ async function api(url, options = {}) {
     let data = null;
     try { data = await res.json(); } catch (e) { /* no body */ }
     if (!options.quiet) {
-      if (res.status === 401) go('/login');
-      if (res.status === 403 && data && data.error === 'PASSWORD_CHANGE_REQUIRED') go('/change-password');
-    }
+      if (res.status === 401) redirect('/login');
+      if (res.status === 403 && data && data.error === 'PASSWORD_CHANGE_REQUIRED') redirect('/change-password');    }
     return { status: res.status, ok: res.ok, data };
   } catch (e) {
     return { status: 0, ok: false, data: null };
@@ -145,9 +144,15 @@ const credentials = (lines) => `<div class="card">${lines.map(([k, v]) => `<div>
 
 // ---------- layout ----------
 function layout() {
-  const links = [];
-  if (me) {
-    links.push([homeFor(me.role), 'Dashboard'], ['/transactions', 'Transactions'], ['/history', 'History'], ['/accounts', 'Accounts']);
+    const links = [];
+    if (me) {
+    links.push([homeFor(me.role), 'Dashboard']);
+
+    if (me.role === 'BRANCH_MANAGER' || me.role === 'CUSTOMER') {
+      links.push(['/transactions', 'Transactions']);
+    }
+
+    links.push(['/history', 'History'], ['/accounts', 'Accounts']);
     if (me.role === 'BRANCH_MANAGER') links.push(['/walk-in', 'Walk-in']);
     if (me.role === 'ADMIN') links.push(['/branches', 'Branches'], ['/staff', 'Staff']);
   }
@@ -155,7 +160,7 @@ function layout() {
   const icons = {Dashboard:'▦',Transactions:'↔',History:'◷',Accounts:'▤','Walk-in':'+',Branches:'◇',Staff:'♙'};
   const nav = links.map(([href, text]) => `<a href="${href}" ${path === href ? 'class="active" aria-current="page"' : ''}><span class="navIcon" aria-hidden="true">${icons[text]}</span>${text}</a>`).join('');
   const who = me
-    ? `<div class="who"><div class="avatar" aria-hidden="true">${esc(me.username.slice(0, 1).toUpperCase())}</div><div class="identity"><strong>${esc(me.username)}</strong><small>${esc(roleName(me.role))}</small></div><a href="/change-password">Password</a><button id="logout" class="secondary">Sign out</button></div>`
+    ? `<div class="who"><div class="avatar" aria-hidden="true">${esc(me.username.slice(0, 1).toUpperCase())}</div><div class="identity"><strong><a href="/profile">${esc(me.username)}</a></strong><small>${esc(roleName(me.role))}</small></div><a href="/change-password">Password</a><button id="logout" class="secondary">Sign out</button></div>`
     : '<div class="who"><a class="button" href="/login">Sign in</a></div>';
   const brand = `<a class="brand" href="/"><span class="brandMark" aria-hidden="true">B</span><span>Banking<span class="brandSub">TRANSACTION SYSTEM</span></span></a>`;
   $('#app').innerHTML = `<div class="shell ${me ? 'signed-in' : 'public'}"><header>${brand}${me ? '<button id="menuToggle" class="secondary menuToggle" aria-controls="navigation" aria-expanded="false">Menu</button>' : ''}${who}</header>${me ? `<aside id="navigation"><p class="navLabel">WORKSPACE</p><nav aria-label="Main navigation">${nav}</nav><div class="sideNote"><span class="onlineDot"></span> Banking workspace</div></aside>` : ''}<main id="content"></main></div>`;
@@ -167,9 +172,8 @@ function layout() {
   });
   const logout = $('#logout');
   logout?.addEventListener('click', async () => {const res = await api('/api/auth/logout', {method: 'POST', quiet: true  });
-
     if (res.ok || res.status === 401) {
-      redirect('/login');
+      redirect('/');
     } else {
       alert(problem(res));
     }
@@ -204,13 +208,65 @@ function renderLogin() {
     const res = await api('/api/auth/login', {
       method: 'POST', quiet: true, body: { username: $('#username').value, password: $('#password').value }
     });
-    if (res.ok) {window.location.assign(res.data.mustChangePassword? '/change-password': homeFor(res.data.role));}
+    if (res.ok) {window.location.assign(res.data.mustChangePassword? '/change-password': '/');}
     else { $('#message').textContent = res.status === 401 ? 'Wrong username or password' : problem(res); $('#signin').disabled = false; $('#signin').textContent = 'Sign in'; }
   };
   $('#signin').addEventListener('click', submit);
   $('#password').addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
 }
+async function renderProfile() {
+  content().innerHTML = `
+    ${pageIntro('My Profile', 'View your personal and account details.')}
+    <section class="narrow">
+      <div id="profile">${loading}</div>
+    </section>`;
 
+  const res = await api('/api/me/profile');
+
+  if (!res.ok) {
+    $('#profile').innerHTML =
+        `<p class="FAILED">${esc(problem(res))}</p>`;
+    return;
+  }
+
+  const p = res.data;
+
+  const fields = [
+    ['Username', p.username],
+    ['Role', roleName(p.role)]
+  ];
+
+  if (p.role === 'CUSTOMER') {
+    fields.push(
+        ['Customer ID', p.customer_id],
+        ['Full name', `${p.first_name} ${p.last_name}`],
+        ['Email', p.email],
+        ['Phone number', p.phone_number],
+        ['Date of birth', p.date_of_birth],
+        ['Address', p.address]
+    );
+  }
+
+  if (p.role === 'BRANCH_MANAGER') {
+    fields.push(
+        ['Branch ID', p.branch_id],
+        ['Branch name', p.branch_name],
+        ['IFSC code', p.ifsc_code],
+        ['City', p.city],
+        ['State', p.state]
+    );
+  }
+
+  $('#profile').innerHTML = `
+    <dl class="profileDetails">
+      ${fields.map(([label, value]) =>
+      `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`
+  ).join('')}
+    </dl>
+    <a class="button secondary" href="/change-password">
+      Change password
+    </a>`;
+}
 function renderChangePassword() {
   content().innerHTML = `<section class="narrow"><h2>Change password</h2>
     <p class="muted">8 to 72 characters, with a letter and a digit.</p>
@@ -232,8 +288,8 @@ function renderChangePassword() {
     const res = await api('/api/auth/password', {
       method: 'POST', body: { currentPassword: $('#current').value, newPassword: $('#next').value }
     });
-    if (res.ok) go(homeFor(res.data.role)); else $('#message').textContent = problem(res);
-  });
+    if (res.ok) redirect(homeFor(res.data.role));
+    else $('#message').textContent = problem(res);  });
 }
 
 // ---------- dashboards ----------
@@ -246,38 +302,6 @@ async function renderCustomerDashboard() {
   $('#accounts').innerHTML = accounts.ok ? table(accounts.data.rows) : `<p class="FAILED">${esc(problem(accounts))}</p>`;
   $('#latest').innerHTML = history.ok ? table(history.data.rows) : `<p class="FAILED">${esc(problem(history))}</p>`;
 }
-
-function drawCharts(d) {
-  if (typeof Chart === 'undefined') {
-    document.querySelectorAll('.chartBox').forEach((box) => { box.textContent = 'Charts could not load (Chart.js is not reachable).'; });
-    return;
-  }
-  const palette = ['#176b87', '#16a085', '#e5a44a', '#c95362', '#7867ba', '#8495ad'];
-  const options = { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, padding: 16 } } } };
-  const days = [...new Set(d.daily.map((r) => r.day))].sort();
-  const series = (type) => days.map((day) => {
-    const row = d.daily.find((r) => r.day === day && r.type === type);
-    return row ? Number(row.total_amount) : 0;
-  });
-  new Chart($('#dailyChart'), {
-    type: 'bar',
-    data: { labels: days, datasets: [
-      { label: 'Deposits', data: series('DEPOSIT'), backgroundColor: '#168575', borderRadius: 4 },
-      { label: 'Withdrawals', data: series('WITHDRAWAL'), backgroundColor: '#d46b66', borderRadius: 4 }] },
-    options
-  });
-  new Chart($('#typeChart'), {
-    type: 'doughnut',
-    data: { labels: d.byType.map((r) => r.type), datasets: [{ data: d.byType.map((r) => Number(r.transactions)), backgroundColor: palette }] },
-    options
-  });
-  new Chart($('#outcomeChart'), {
-    type: 'doughnut',
-    data: { labels: d.byOutcome.map((r) => r.status), datasets: [{ data: d.byOutcome.map((r) => Number(r.transactions)), backgroundColor: palette }] },
-    options
-  });
-}
-
 
 async function renderStaffDashboard() {
   const scope = me.role === 'ADMIN' ? 'bank-wide' : 'own branch';
@@ -585,6 +609,9 @@ function renderAccounts() {
     const res = await api(`/api/accounts?page=${page}&size=20&q=${encodeURIComponent($('#q').value.trim())}`);
     if (!res.ok) { $('#result').innerHTML = `<p class="FAILED">${esc(problem(res))}</p>`; return; }
     const columns = ['account_number', 'customer', 'branch', 'balance', 'status'];
+    if (me.role !== 'CUSTOMER') {
+      columns.unshift('customer_id');
+    }
     const head = columns.map((c) => `<th>${esc(c.replace(/_/g, ' '))}</th>`).join('') + (manager ? '<th>actions</th>' : '');
     const rows = res.data.rows.map((r) => '<tr>' + columns.map((c) => `<td>${cell(c, r[c])}</td>`).join('')
       + (manager ? `<td>${actionButtons(r)}</td>` : '') + '</tr>').join('');
@@ -639,7 +666,7 @@ function renderWalkIn() {
     $('#message').textContent = '';
     fields.forEach(([id]) => { $('#' + id).value = ''; });
     validation.clear();
-    $('#result').innerHTML = credentials([['Account number', res.data.accountNumber], ['Login name', res.data.username],
+    $('#result').innerHTML = credentials([['Customer ID', res.data.customerId],['Account number', res.data.accountNumber], ['Login name', res.data.username],
       ['Temporary password', res.data.temporaryPassword]]);
   });
   $('#openAdditional').addEventListener('click', async () => {
@@ -725,9 +752,10 @@ const pages = {
   '/dashboard': { render: renderCustomerDashboard, roles: ['CUSTOMER'] },
   '/admin': { render: renderStaffDashboard, roles: ['ADMIN'] },
   '/manager': { render: renderStaffDashboard, roles: ['BRANCH_MANAGER'] },
-  '/transactions': { render: renderTransactions },
+  '/transactions': {render: renderTransactions,  roles: ['BRANCH_MANAGER', 'CUSTOMER']},
   '/history': { render: renderHistory },
   '/accounts': { render: renderAccounts },
+  '/profile': { render: renderProfile },
   '/walk-in': { render: renderWalkIn, roles: ['BRANCH_MANAGER'] },
   '/branches': { render: renderBranches, roles: ['ADMIN'] },
   '/staff': { render: renderStaff, roles: ['ADMIN'] }
@@ -763,7 +791,7 @@ async function start(historyNavigation = performance.getEntriesByType('navigatio
   if (!page) { layout(); content().innerHTML = '<section><p>Page not found.</p></section>'; return; }
   if (!page.public && !me) {redirect('/login');return;  }
   if (me && me.mustChangePassword && path !== '/change-password') {redirect('/change-password');return;}
-  if (path === '/login' && me) {redirect(homeFor(me.role));return;}
+  if (path === '/login' && me) {redirect('/');return;}
   layout();
   if (page.roles && !page.roles.includes(me.role)) {
     content().innerHTML = `
