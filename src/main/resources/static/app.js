@@ -4,13 +4,84 @@
 const $ = (selector) => document.querySelector(selector);
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const go = (path) => { window.location.href = path; };
+const redirect = (path) => window.location.replace(path);
 const homeFor = (role) => (role === 'ADMIN' ? '/admin' : role === 'BRANCH_MANAGER' ? '/manager' : '/dashboard');
 const newId = () => 'TXN-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6).toUpperCase();
 const problem = (res) => (res.data && (res.data.message || res.data.error)) || (res.status === 0 ? 'Server not reachable' : 'HTTP ' + res.status);
 const money = (v) => Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const content = () => $('#content');
 let me = null;
+
+// Inline feedback for the currently rendered page; the server remains authoritative.
+function liveValidation(rules, related = {}) {
+  const root = content();
+  const touched = new Set();
+  function show(id, message) {
+    const field = document.getElementById(id);
+    if (!field) return;
+    const errorId = id + '-error';
+    let error = document.getElementById(errorId);
+    if (!error && message) {
+      error = document.createElement('small');
+      error.id = errorId;
+      error.className = 'fieldError';
+      error.setAttribute('aria-live', 'polite');
+      const wrapper = field.closest('.passwordField, .amountField') || field;
+      wrapper.insertAdjacentElement('afterend', error);
+      field.setAttribute('aria-describedby', errorId);
+    }
+    if (error && error.textContent !== message) error.textContent = message;
+    if (message) field.setAttribute('aria-invalid', 'true');
+    else field.removeAttribute('aria-invalid');
+  }
+  function check(ids = Object.keys(rules)) {
+    let valid = true;
+    for (const id of ids) {
+      const field = document.getElementById(id);
+      if (!field) continue;
+      touched.add(id);
+      const message = rules[id](field.value);
+      show(id, message);
+      if (message) valid = false;
+    }
+    return valid;
+  }
+  function clear(ids = Object.keys(rules)) {
+    for (const id of ids) {
+      touched.delete(id);
+      show(id, '');
+    }
+  }
+  function onEdit(event) {
+    const id = event.target.id;
+    if (!Object.hasOwn(rules, id)) return;
+    check([id, ...(related[id] || []).filter(other => touched.has(other) || document.getElementById(other)?.value)]);
+  }
+  root.addEventListener('input', onEdit);
+  root.addEventListener('change', onEdit);
+  return { check, clear };
+}
+
+const requiredText = (label, max) => value => {
+  const v = value.trim();
+  if (!v) return label + ' is required';
+  return v.length > max ? `Use at most ${max} characters` : '';
+};
+const positiveId = value => /^\d+$/.test(value.trim()) && Number.isSafeInteger(Number(value)) && Number(value) > 0
+  ? '' : 'Enter a positive whole-number ID';
+const accountError = value => requiredText('Account number', 20)(value);
+function amountError(value) {
+  const v = value.trim();
+  if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(v)) return 'Enter a positive amount with up to two decimal places';
+  if (!/[1-9]/.test(v)) return 'Amount must be greater than zero';
+  if (v.split('.')[0].replace(/^0+/, '').length > 13) return 'Amount exceeds the supported limit';
+  return '';
+}
+function birthDateError(value) {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return value && value > '1900-01-01' && value < today ? '' : 'Enter a past date after 1 January 1900';
+}
 
 function readCookie(name) {
   const found = document.cookie.split('; ').find((c) => c.startsWith(name + '='));
@@ -95,12 +166,14 @@ function layout() {
     $('#navigation').classList.toggle('open', open);
   });
   const logout = $('#logout');
-  if (logout) {
-    logout.addEventListener('click', async () => {
-      await api('/api/auth/logout', { method: 'POST', quiet: true });
-      go('/login');
-    });
-  }
+  logout?.addEventListener('click', async () => {const res = await api('/api/auth/logout', {method: 'POST', quiet: true  });
+
+    if (res.ok || res.status === 401) {
+      redirect('/login');
+    } else {
+      alert(problem(res));
+    }
+  });
 }
 
 // ---------- public pages ----------
@@ -113,6 +186,10 @@ function renderLogin() {
     <label for="username">Username</label><input id="username" autocomplete="username" required>
     <label for="password">Password</label><div class="passwordField"><input id="password" type="password" autocomplete="current-password" required><button id="togglePassword" type="button" class="secondary" aria-pressed="false">Show</button></div>
     <div><button id="signin">Sign in</button></div><p id="message" class="FAILED"></p></section>`;
+  const validation = liveValidation({
+    username: value => value.trim() ? '' : 'Enter your username',
+    password: value => value ? '' : 'Enter your password'
+  });
   $('#togglePassword').addEventListener('click', () => {
     const visible = $('#password').type === 'password';
     $('#password').type = visible ? 'text' : 'password';
@@ -121,13 +198,13 @@ function renderLogin() {
   });
   const submit = async () => {
     if ($('#signin').disabled) return;
-    if (!$('#username').reportValidity() || !$('#password').reportValidity()) return;
+    if (!validation.check()) return;
     $('#signin').disabled = true;
     $('#signin').textContent = 'Signing in…';
     const res = await api('/api/auth/login', {
       method: 'POST', quiet: true, body: { username: $('#username').value, password: $('#password').value }
     });
-    if (res.ok) go(res.data.mustChangePassword ? '/change-password' : homeFor(res.data.role));
+    if (res.ok) {window.location.assign(res.data.mustChangePassword? '/change-password': homeFor(res.data.role));}
     else { $('#message').textContent = res.status === 401 ? 'Wrong username or password' : problem(res); $('#signin').disabled = false; $('#signin').textContent = 'Sign in'; }
   };
   $('#signin').addEventListener('click', submit);
@@ -141,8 +218,17 @@ function renderChangePassword() {
     <label for="next">New password</label><input id="next" type="password">
     <label for="again">New password again</label><input id="again" type="password">
     <div><button id="save">Save password</button></div><p id="message" class="FAILED"></p></section>`;
+  const validation = liveValidation({
+    current: value => value ? '' : 'Enter your current password',
+    next: value => {
+      if (value.length < 8 || value.length > 72) return 'Use 8 to 72 characters';
+      if (!/\p{L}/u.test(value) || !/\p{Nd}/u.test(value)) return 'Include a letter and a digit';
+      return value === $('#current').value ? 'Choose a different password' : '';
+    },
+    again: value => !value ? 'Confirm your new password' : value !== $('#next').value ? 'Passwords do not match' : ''
+  }, {current: ['next'], next: ['again']});
   $('#save').addEventListener('click', async () => {
-    if ($('#next').value !== $('#again').value) { $('#message').textContent = 'The two new passwords differ'; return; }
+    if (!validation.check()) return;
     const res = await api('/api/auth/password', {
       method: 'POST', body: { currentPassword: $('#current').value, newPassword: $('#next').value }
     });
@@ -192,31 +278,19 @@ function drawCharts(d) {
   });
 }
 
+
 async function renderStaffDashboard() {
   const scope = me.role === 'ADMIN' ? 'bank-wide' : 'own branch';
   content().innerHTML = `<div class="dashboardHead">${pageIntro('Overview', `Reporting and transaction activity · ${scope}`)}<button class="secondary" id="refreshDashboard">↻ Refresh</button></div>
     <div class="tiles" id="tiles">${loading}</div>
-    <div class="charts">
-      <section class="wideChart"><h3>Daily deposits and withdrawals</h3><p class="muted">Last 15 days</p><div class="chartBox"><canvas id="dailyChart"></canvas></div></section>
-      <section><h3>Transaction types</h3><div class="chartBox"><canvas id="typeChart"></canvas></div></section>
-      <section><h3>Transaction outcomes</h3><div class="chartBox"><canvas id="outcomeChart"></canvas></div></section>
-    </div>
-    <section><h3>Top 10 accounts by volume</h3><div id="top">${loading}</div></section>
-    <section><h3>Failed and rejected requests by reason</h3><div id="failures">${loading}</div></section>
-    <section><h3>Daily transaction amount by type</h3><div id="dailyReport">${loading}</div></section>
-    <section><h3>Accounts with more than N transactions</h3>
-      <label for="n">N</label><input id="n" value="100"> <button id="showBusy">Show</button><div id="busy"></div></section>`;
-
+    <div id="reportPanel">${loading}</div>`;
   $('#refreshDashboard').addEventListener('click', () => location.reload());
-  const loadBusy = async () => {
-    $('#busy').innerHTML = loading;
-    const res = await api('/api/reports/busy-accounts?min=' + encodeURIComponent($('#n').value));
-    $('#busy').innerHTML = res.ok ? table(res.data) : `<p class="FAILED">${esc(problem(res))}</p>`;
-  };
-  $('#showBusy').addEventListener('click', loadBusy);
-
   const res = await api('/api/reports/dashboard');
-  if (!res.ok) { $('#tiles').innerHTML = `<p class="FAILED">${esc(problem(res))}</p>`; return; }
+  if (!res.ok) {
+    $('#tiles').innerHTML = `<p class="FAILED">${esc(problem(res))}</p>`;
+    $('#reportPanel').replaceChildren();
+    return;
+  }
   const d = res.data;
   $('#tiles').innerHTML = [
     ['Customers', Number(d.customers).toLocaleString('en-IN')],
@@ -224,14 +298,131 @@ async function renderStaffDashboard() {
     ['Total balance', '₹ ' + money(d.totalBalance)],
     ['Transactions', Number(d.transactions).toLocaleString('en-IN')]
   ].map(([label, value]) => `<div class="tile"><div class="tileLabel">${label}</div><div class="tileValue">${esc(value)}</div><div class="tileAccent"></div></div>`).join('');
-  $('#top').innerHTML = table(d.topAccounts);
-  drawCharts(d);
-  loadBusy();
-  const failures = await api('/api/reports/failures-by-reason');
-  $('#failures').innerHTML = failures.ok ? table(failures.data) : `<p class="FAILED">${esc(problem(failures))}</p>`;
-  const daily = await api('/api/reports/daily-amount');
-  $('#dailyReport').innerHTML = daily.ok ? table(daily.data) : `<p class="FAILED">${esc(problem(daily))}</p>`;
+  renderReportPanel(d);
 }
+
+function renderReportPanel(d) {
+  const base = '/api/reports/';
+  const reports = [
+    { title: 'Daily deposits and withdrawals', description: 'Last 15 days', kind: 'overviewDaily', data: d.daily, chartOnly: true },
+    { title: 'Transaction types', description: 'Successful transactions by type', kind: 'types', data: d.byType },
+    { title: 'Transaction outcomes', description: 'Transaction results by status', kind: 'outcomes', data: d.byOutcome },
+    { title: 'Top 10 accounts by volume', path: 'top-accounts', kind: 'accounts' },
+    { title: 'Failed and rejected requests', path: 'failures-by-reason', kind: 'failures' },
+    { title: 'Daily transaction amount by type', path: 'daily-amount', kind: 'daily' },
+    { title: 'Accounts with more than N transactions', path: 'busy-accounts', kind: 'accounts', field: 'n', input: '<label for="n">Minimum transaction count</label><input id="n" type="number" min="0" max="2147483647" step="1" value="100" required>' },
+    { title: 'Account transaction history', path: 'account-history/', field: 'reportAccount', input: '<label for="reportAccount">Account number</label><input id="reportAccount" maxlength="20" required>', paged: true },
+    { title: 'Transaction audit records', path: 'audit', paged: true }
+  ];
+  $('#reportPanel').innerHTML = `<div class="reportWorkspace">
+    <section class="reportMenu"><h2>Reports and analytics</h2>
+      <div class="reportList">${reports.map((r, i) => `<button type="button" class="secondary reportChoice" data-report="${i}" aria-pressed="false"><span>${r.title}</span><span aria-hidden="true">›</span></button>`).join('')}</div>
+    </section>
+    <section id="reportResult"><h2 id="reportTitle">Report results</h2>
+      <div id="reportControls"></div><p id="reportMessage" class="muted" role="status"></p>
+      <div class="reportData" id="reportData">
+        <div id="reportChartWrap" hidden><div class="chartBox"><canvas id="reportChart"></canvas></div><p id="reportChartNote" class="muted" hidden></p></div>
+        <div id="reportRows" hidden></div>
+      </div>
+    </section></div>`;
+  const validation = liveValidation({
+    n: v => /^\d+$/.test(v.trim()) && Number(v) <= 2147483647 ? '' : 'Enter a whole number from 0 to 2147483647',
+    reportAccount: v => v.trim() && v.trim().length <= 20 ? '' : 'Enter an account number (up to 20 characters)'
+  });
+  let chart = null;
+  let generation = 0;
+  const palette = ['#176b87', '#16a085', '#e5a44a', '#c95362', '#7867ba', '#8495ad', '#4069a8', '#b17d46', '#508d91', '#8264a4'];
+
+  function clearResults() {
+    if (chart) { chart.destroy(); chart = null; }
+    $('#reportChartWrap').hidden = true;
+    $('#reportRows').hidden = true;
+    $('#reportRows').replaceChildren();
+    $('#reportData').classList.remove('hasBoth');
+  }
+
+  function drawReport(kind, rows) {
+    if (!kind || !rows.length || typeof Chart === 'undefined') return false;
+    let type = 'bar', labels, datasets, note = '';
+    if (kind === 'daily' || kind === 'overviewDaily') {
+      const dates = [...new Set(rows.map(r => r.day))].sort();
+      labels = kind === 'daily' ? dates.slice(-30) : dates;
+      const totals = new Map(rows.map(r => [r.day + '|' + r.type, Number(r.total_amount)]));
+      const types = kind === 'daily' ? ['DEPOSIT', 'WITHDRAWAL', 'TRANSFER'] : ['DEPOSIT', 'WITHDRAWAL'];
+      datasets = types.map((t, i) => ({ label: t, data: labels.map(day => totals.get(day + '|' + t) || 0), backgroundColor: ['#168575', '#d46b66', '#e5a44a'][i], borderRadius: 4 }));
+      if (kind === 'daily' && dates.length > 30) note = 'Chart: latest 30 available dates. Table: complete report.';
+    } else if (kind === 'types' || kind === 'outcomes') {
+      type = 'doughnut';
+      labels = rows.map(r => kind === 'types' ? r.type : r.status);
+      datasets = [{ data: rows.map(r => Number(r.transactions)), backgroundColor: palette }];
+    } else {
+      const visible = rows.slice(0, 10);
+      type = kind === 'failures' ? 'doughnut' : 'bar';
+      labels = visible.map(r => kind === 'failures' ? `${r.error_category}: ${r.reason}` : r.account_number);
+      datasets = [{ label: kind === 'failures' ? 'Occurrences' : 'Transactions', data: visible.map(r => Number(kind === 'failures' ? r.occurrences : r.transactions)), backgroundColor: kind === 'failures' ? palette : palette[0], borderRadius: 4 }];
+      if (rows.length > 10) note = 'Chart: first 10 results. Table: complete report.';
+    }
+    $('#reportChartWrap').hidden = false;
+    $('#reportChartNote').textContent = note;
+    $('#reportChartNote').hidden = !note;
+    chart = new Chart($('#reportChart'), { type, data: { labels, datasets }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: type === 'doughnut' || kind === 'daily' || kind === 'overviewDaily', position: 'bottom' } }, ...(type === 'bar' ? { scales: { y: { beginAtZero: true } } } : {}) } });
+    return true;
+  }
+
+  async function run(report, url, page = 0) {
+    const request = ++generation;
+    clearResults();
+    $('#reportMessage').textContent = 'Running report…';
+    let rows, result;
+    if (report.data !== undefined) {
+      rows = report.data;
+    } else {
+      const res = await api(report.paged ? `${url}?page=${page}&size=20` : url);
+      if (request !== generation) return;
+      if (!res.ok) {
+        $('#reportMessage').textContent = 'Unable to load report.';
+        $('#reportRows').hidden = false;
+        $('#reportRows').innerHTML = `<p class="FAILED">${esc(problem(res))}</p>`;
+        return;
+      }
+      result = res.data;
+      rows = report.paged ? result.rows : result;
+    }
+    const hasChart = drawReport(report.kind, rows);
+    const showTable = !report.chartOnly || !hasChart;
+    $('#reportMessage').textContent = report.description || `${report.paged ? result.total : rows.length} records`;
+    $('#reportRows').hidden = !showTable;
+    if (showTable) $('#reportRows').innerHTML = table(rows) + (report.paged ? pagerHtml(result) : '');
+    if (report.paged) onPage($('#reportRows'), p => run(report, url, p));
+    $('#reportData').classList.toggle('hasBoth', hasChart && showTable);
+  }
+
+  function selectReport(index) {
+    const report = reports[index];
+    ++generation;
+    clearResults();
+    $('#reportPanel').querySelectorAll('[data-report]').forEach(button => {
+      button.setAttribute('aria-pressed', String(Number(button.dataset.report) === index));
+    });
+    $('#reportTitle').textContent = report.title;
+    $('#reportControls').innerHTML = report.input ? `<div class="reportControls">${report.input}<button type="button" id="runSelectedReport">Run Report</button></div>` : '';
+    if (!report.field) {
+      run(report, base + (report.path || ''));
+      return;
+    }
+    $('#reportMessage').textContent = 'Enter a value to run this report.';
+    const submit = () => {
+      if (!validation.check([report.field])) return;
+      const value = encodeURIComponent($('#' + report.field).value.trim());
+      run(report, base + report.path + (report.field === 'n' ? '?min=' : '') + value);
+    };
+    $('#runSelectedReport').addEventListener('click', submit);
+    $('#' + report.field).addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+  }
+  $('#reportPanel').querySelectorAll('[data-report]').forEach(button => button.addEventListener('click', () => selectReport(Number(button.dataset.report))));
+  selectReport(0);
+}
+
 
 // ---------- transactions ----------
 async function renderTransactions() {
@@ -259,10 +450,20 @@ async function renderTransactions() {
     <p id="result" class="transactionResult" role="status" aria-live="polite"></p><p id="requestId" class="muted"></p></section>`;
 
   const type = $('#type');
+  const validation = liveValidation({
+    source: value => type.value === 'DEPOSIT' ? '' : accountError(value),
+    destination: value => {
+      if (type.value === 'WITHDRAWAL') return '';
+      return accountError(value) || (type.value === 'TRANSFER' && value.trim() === $('#source').value.trim()
+        ? 'Source and destination must be different' : '');
+    },
+    amount: amountError
+  }, {source: ['destination']});
   const sync = () => {
     $('#sourceBox').style.display = type.value === 'DEPOSIT' ? 'none' : '';
     $('#destinationBox').style.display = type.value === 'WITHDRAWAL' ? 'none' : '';
     $('#destinationField').innerHTML = accountField('destination', customer && type.value === 'DEPOSIT');
+    validation.clear(['source', 'destination']);
   };
   type.addEventListener('change', sync);
   document.querySelectorAll('[data-type]').forEach((button) => button.addEventListener('click', () => {
@@ -295,6 +496,7 @@ async function renderTransactions() {
           $('#result').textContent += ' — check history for the original outcome.';
         }
         $('#amount').value = '';
+        validation.clear(['amount']);
       } else {
         $('#result').textContent = 'Outcome unconfirmed. Retry using the same transaction ID. ' + problem(res);
       }
@@ -312,10 +514,7 @@ async function renderTransactions() {
     if (busy || unresolved) return;
     const t = type.value;
     const amount = $('#amount').value.trim();
-    if (!amount) {
-      $('#result').textContent = 'Enter an amount';
-      return;
-    }
+    if (!validation.check()) return;
     lastBody = {
       transactionId: newId(),
       type: t,
@@ -338,6 +537,10 @@ function renderHistory() {
     : `<label for="accountNumber">Account number (optional)</label><input id="accountNumber" placeholder="leave empty for all my accounts">
        <button id="byAccount">Filter by account</button> <button id="all">All my accounts</button>`}
     <div id="result"></div></section>`;
+  const validation = liveValidation({
+    ...(staff ? {customerId: positiveId} : {}),
+    accountNumber: value => !staff && !value.trim() ? '' : accountError(value)
+  });
   const customerUrl = (id) => '/api/reports/customer-history/' + encodeURIComponent(id);
   const accountUrl = (n) => '/api/reports/account-history/' + encodeURIComponent(n);
   const show = async (url, page) => {
@@ -348,10 +551,15 @@ function renderHistory() {
     onPage($('#result'), (p) => show(url, p));
   };
   if (staff) {
-    $('#byCustomer').addEventListener('click', () => show(customerUrl($('#customerId').value.trim()), 0));
-    $('#byAccount').addEventListener('click', () => show(accountUrl($('#accountNumber').value.trim()), 0));
+    $('#byCustomer').addEventListener('click', () => {
+      if (validation.check(['customerId'])) show(customerUrl($('#customerId').value.trim()), 0);
+    });
+    $('#byAccount').addEventListener('click', () => {
+      if (validation.check(['accountNumber'])) show(accountUrl($('#accountNumber').value.trim()), 0);
+    });
   } else {
     $('#byAccount').addEventListener('click', () => {
+      if (!validation.check(['accountNumber'])) return;
       const n = $('#accountNumber').value.trim();
       show(n ? accountUrl(n) : customerUrl(me.customerId), 0);
     });
@@ -410,7 +618,17 @@ function renderWalkIn() {
       <button id="openAdditional">Open account</button>
       <p id="additionalResult"></p>
     </section>`;
+  const validation = liveValidation({
+    firstName: requiredText('First name', 50),
+    lastName: requiredText('Last name', 50),
+    email: value => value.trim().length <= 100 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value.trim()) ? '' : 'Enter a valid email (up to 100 characters)',
+    phone: value => /^\d{10,15}$/.test(value.trim()) ? '' : 'Enter 10 to 15 digits',
+    address: requiredText('Address', 255),
+    dateOfBirth: birthDateError
+  });
+  const additionalValidation = liveValidation({existingCustomer: positiveId});
   $('#open').addEventListener('click', async () => {
+    if (!validation.check()) return;
     const button = $('#open');
     button.disabled = true;
     const body = Object.fromEntries(fields.map(([id]) => [id, $('#' + id).value]));
@@ -420,21 +638,19 @@ function renderWalkIn() {
     if (!res.ok) { $('#message').textContent = problem(res); return; }
     $('#message').textContent = '';
     fields.forEach(([id]) => { $('#' + id).value = ''; });
+    validation.clear();
     $('#result').innerHTML = credentials([['Account number', res.data.accountNumber], ['Login name', res.data.username],
       ['Temporary password', res.data.temporaryPassword]]);
   });
   $('#openAdditional').addEventListener('click', async () => {
     const button = $('#openAdditional');
     const id = Number($('#existingCustomer').value);
-    if (!Number.isSafeInteger(id) || id <= 0) {
-      $('#additionalResult').textContent = 'Invalid customer ID';
-      return;
-    }
+    if (!additionalValidation.check()) return;
     button.disabled = true;
     try {
       const res = await api(`/api/walk-in/${id}`, { method: 'POST' });
       $('#additionalResult').textContent = res.ok ? 'Account opened: ' + res.data.accountNumber : problem(res);
-      if (res.ok) $('#existingCustomer').value = '';
+      if (res.ok) { $('#existingCustomer').value = ''; additionalValidation.clear(); }
     } finally {
       button.disabled = false;
     }
@@ -452,17 +668,26 @@ async function renderBranches() {
       <label for="state">State</label><input id="state">
       <label for="postalCode">Postal code</label><input id="postalCode">
       <div><button id="create">Create branch</button></div><p id="message"></p></section>`;
+  const validation = liveValidation({
+    name: requiredText('Branch name', 255),
+    ifscCode: value => /^[A-Z]{4}0[A-Z0-9]{6}$/.test(value.trim().toUpperCase()) ? '' : 'Use 4 letters, a zero and 6 letters or digits',
+    address: requiredText('Address', 255),
+    city: requiredText('City', 100),
+    state: requiredText('State', 100),
+    postalCode: requiredText('Postal code', 20)
+  });
   const load = async () => {
     const res = await api('/api/admin/branches');
     $('#list').innerHTML = res.ok ? table(res.data) : `<p class="FAILED">${esc(problem(res))}</p>`;
   };
   $('#create').addEventListener('click', async () => {
+    if (!validation.check()) return;
     const res = await api('/api/admin/branches', {
       method: 'POST', body: Object.fromEntries(ids.map((id) => [id, $('#' + id).value]))
     });
     $('#message').className = res.ok ? 'SUCCESS' : 'FAILED';
     $('#message').textContent = res.ok ? `Branch created (id ${res.data.branchId})` : problem(res);
-    if (res.ok) { ids.forEach((id) => { $('#' + id).value = ''; }); load(); }
+    if (res.ok) { ids.forEach((id) => { $('#' + id).value = ''; }); validation.clear(); load(); }
   });
   load();
 }
@@ -475,13 +700,19 @@ async function renderStaff() {
     <label for="username">Username</label><input id="username">
     <label for="branch">Branch</label><select id="branch"><option value="">Choose a branch</option>${options}</select>
     <div><button id="create">Create manager</button></div><p id="message" class="FAILED"></p><div id="result"></div></section>`;
+  const validation = liveValidation({
+    username: value => /^[A-Za-z0-9._-]{3,50}$/.test(value.trim()) ? '' : 'Use 3 to 50 letters, digits, dots, dashes or underscores',
+    branch: value => value ? positiveId(value) : 'Choose a branch'
+  });
   $('#create').addEventListener('click', async () => {
+    if (!validation.check()) return;
     const res = await api('/api/admin/managers', {
       method: 'POST', body: { username: $('#username').value, branchId: Number($('#branch').value) }
     });
     if (!res.ok) { $('#message').textContent = problem(res); return; }
     $('#message').textContent = '';
     $('#username').value = '';
+    validation.clear();
     $('#result').innerHTML = credentials([['Login name', res.data.username], ['Temporary password', res.data.temporaryPassword]]);
   });
 }
@@ -502,23 +733,74 @@ const pages = {
   '/staff': { render: renderStaff, roles: ['ADMIN'] }
 };
 
-async function start() {
+async function start(historyNavigation = performance.getEntriesByType('navigation')[0]?.type === 'back_forward') {
   await fetch('/api/auth/csrf');   // makes the server write the XSRF-TOKEN cookie
   const res = await api('/api/auth/me', { quiet: true });
   me = res.ok ? res.data : null;
 
+  if (historyNavigation &&
+      ['/', '/login'].includes(window.location.pathname)) {
+    if (me) {
+      const logout = await api('/api/auth/logout', {
+        method: 'POST',
+        quiet: true
+      });
+
+      if (!logout.ok && logout.status !== 401) {
+        throw new Error('Unable to end session. Reload and try again.');
+      }
+
+      redirect('/login');
+      return;
+    }
+
+    if (res.status !== 401) {
+      throw new Error('Unable to verify session.');
+    }
+  }
   const path = location.pathname;
   const page = pages[path];
   if (!page) { layout(); content().innerHTML = '<section><p>Page not found.</p></section>'; return; }
-  if (!page.public && !me) { go('/login'); return; }
-  if (me && me.mustChangePassword && path !== '/change-password') { go('/change-password'); return; }
-  if (path === '/login' && me) { go(homeFor(me.role)); return; }
+  if (!page.public && !me) {redirect('/login');return;  }
+  if (me && me.mustChangePassword && path !== '/change-password') {redirect('/change-password');return;}
+  if (path === '/login' && me) {redirect(homeFor(me.role));return;}
   layout();
   if (page.roles && !page.roles.includes(me.role)) {
-    content().innerHTML = '<section><p>You are not allowed to open this page.</p></section>';
+    content().innerHTML = `
+        <section class="narrow">
+            <h2>Access denied</h2>
+            <p>You are currently logged in as ${esc(roleName(me.role))}.</p>
+            <p>Log out to access this page with an authorized account.</p>
+            <button id="switchAccount">Log out</button>
+            <a class="button secondary" href="${homeFor(me.role)}">
+                Back to dashboard
+            </a>
+        </section>`;
+
+    $('#switchAccount').addEventListener('click', () => {
+      $('#logout').click();
+    });
+
     return;
   }
   await page.render();
 }
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) {
+    $('#app').replaceChildren();
+    start(true).catch(showWorkspaceError);
+  }
+});
+function showWorkspaceError(error) {
+  console.error('Workspace error:', error);
 
-start().catch(() => { $('#app').innerHTML = '<main><section><h2>Unable to load workspace</h2><p>Check the server connection and try again.</p><a class="button" href="/">Reload</a></section></main>'; });
+  $('#app').innerHTML = `
+        <main>
+            <section>
+                <h2>Unable to load workspace</h2>
+                <p>${esc(error.message)}</p>
+                <a class="button" href="/">Reload</a>
+            </section>
+        </main>`;
+}
+start().catch(showWorkspaceError);

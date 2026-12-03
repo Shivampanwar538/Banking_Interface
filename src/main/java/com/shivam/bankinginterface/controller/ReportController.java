@@ -64,4 +64,13 @@ public class ReportController {
         guard.checkAccount(me.user(), accountNumber);
         return reports.accountHistory(accountNumber, page, size);
     }
+    @GetMapping("/audit")
+    public PageResult auditHistory(
+            @AuthenticationPrincipal AppUserDetails me,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+
+        return reports.auditHistory(
+                guard.reportBranch(me.user()), page, size);
+    }
 }

@@ -170,3 +170,59 @@ section{padding:17px}
 
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}
 }
+
+/* Inline form validation */
+.fieldError { display: block; margin: 5px 0 9px; color: #a8323e; font-size: 13px; }
+.fieldError:empty { display: none; }
+input[aria-invalid="true"], select[aria-invalid="true"] { border-color: #a8323e; }
+.amountField:has(input[aria-invalid="true"]) { border-color: #a8323e; }
+
+/* Report workspace and report panel */
+.reportWorkspace { display: grid; grid-template-columns: minmax(210px, 265px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.reportWorkspace section { margin: 0; padding: 16px; min-width: 0; }
+.reportWorkspace h2 { font-size: 17px; margin-bottom: 10px; }
+.reportList { display: grid; gap: 5px; }
+.reportChoice { width: 100%; margin: 0; min-height: 38px; padding: 7px 10px; justify-content: space-between; text-align: left; font-size: 13px; }
+.reportChoice[aria-pressed="true"] { background: var(--primary); color: white; border-color: var(--primary); }
+.reportChoice[aria-pressed="true"]:hover { background: var(--primary); color: white; }
+.reportControls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.reportControls label { width: 100%; margin: 0; }
+.reportControls input { flex: 1; min-width: 0; max-width: 230px; margin: 0; }
+.reportControls button { margin: 0; }
+.reportControls .fieldError { width: 100%; }
+#reportMessage { margin: 6px 0 10px; }
+#reportResult .chartBox { height: 215px; }
+#reportResult .tableWrap { max-height: 265px; margin-top: 8px; }
+#reportResult th, #reportResult td { padding: 8px 10px; }
+#reportResult [hidden] { display: none !important; }
+.reportData.hasBoth { display: grid; gap: 12px; }
+.reportData > div { min-width: 0; }
+.reportData.hasBoth {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+}
+
+#reportResult .chartBox {
+    height: 220px;
+    margin: 0;
+}
+
+#reportResult .tableWrap {
+    max-height: 240px;
+    overflow: auto;
+}
+
+#reportResult p {
+    margin: 6px 0;
+}
+@media (max-width: 768px) {
+    #reportResult .chartBox {
+        height: 190px;
+    }
+}
+@media (max-width: 800px) {
+    .reportWorkspace { grid-template-columns: minmax(0, 1fr); }
+    .reportList { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 420px) { .reportList { grid-template-columns: minmax(0, 1fr); } }

@@ -336,4 +336,52 @@ public class ReportRepository {
 
         return d;
     }
+    public PageResult auditHistory(Long branchId, int page, int size) {
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        int safePage = Math.max(page, 0);
+
+        Map<String, Object> params = branchParams(branchId);
+
+        String from = """
+            from transaction_audit a
+            join bank_transaction t
+                on t.transaction_id = a.transaction_id
+            left join failed_transaction f
+                on f.transaction_id = t.transaction_id
+            where 1 = 1
+            %s
+            """.formatted(scope(branchId, "t"));
+
+        String countSql = """
+            select count(*)
+            %s
+            """.formatted(from);
+
+        long total = jdbc.queryForObject(countSql, params, Long.class);
+
+        params.put("limit", safeSize);
+        params.put("offset", (long) safePage * safeSize);
+
+        String sql = """
+            select a.transaction_id,
+                   a.created_at,
+                   t.type as operation,
+                   a.outcome as status,
+                   a.thread_name,
+                   a.duration_ms,
+                   case when a.outcome in ('FAILED', 'REJECTED')
+                        then f.error_category
+                   end as error_category
+            %s
+            order by a.created_at desc, a.id desc
+            limit :limit offset :offset
+            """.formatted(from);
+
+        return new PageResult(
+                jdbc.queryForList(sql, params),
+                total,
+                safePage,
+                safeSize
+        );
+    }
 }

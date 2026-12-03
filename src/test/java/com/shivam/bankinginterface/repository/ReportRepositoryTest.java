@@ -125,4 +125,32 @@ class ReportRepositoryTest {
         assertEquals(expected, page.total());
         assertEquals((int) expected, page.rows().size());
     }
+    @Test
+    void auditHistoryRespectsBranchScope() {
+        book("RPT-A1", "DEPOSIT", null,
+                "ACC1000001", "10", "SUCCESS");
+
+        book("RPT-A2", "DEPOSIT", null,
+                "ACC1000002", "10", "SUCCESS");
+
+        jdbc.update("""
+            insert into transaction_audit
+                (transaction_id, outcome, thread_name, duration_ms)
+            values (?, 'SUCCESS', 'test', 10)
+            """, "RPT-A1");
+
+        jdbc.update("""
+            insert into transaction_audit
+                (transaction_id, outcome, thread_name, duration_ms)
+            values (?, 'SUCCESS', 'test', 10)
+            """, "RPT-A2");
+
+        var rows = reports.auditHistory(1L, 0, 100).rows();
+
+        assertTrue(rows.stream().anyMatch(
+                r -> "RPT-A1".equals(r.get("transaction_id"))));
+
+        assertFalse(rows.stream().anyMatch(
+                r -> "RPT-A2".equals(r.get("transaction_id"))));
+    }
 }

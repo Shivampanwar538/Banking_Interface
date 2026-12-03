@@ -101,7 +101,7 @@ class AuthHttpTest {
     @Test
     void customerCannotOpenAggregateReports() throws Exception {
         assertEquals(200, login("http-test-customer", PASSWORD).statusCode());
-
+        assertEquals(403, get("/api/reports/audit").statusCode());
         assertEquals(403, get("/api/reports/top-accounts").statusCode());
     }
 
