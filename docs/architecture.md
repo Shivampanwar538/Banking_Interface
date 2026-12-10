@@ -4,30 +4,81 @@ The Spring Boot application serves the static frontend and JSON REST APIs. The s
 
 ```mermaid
 flowchart TD
-    UI["Browser: HTML / CSS / JavaScript / Chart.js; profile and dashboards"] --> SEC["Spring Security: session, CSRF, roles"]
-    SEC --> TC["TransactionController + AccessGuard"]
-    SEC --> RC["ReportController + AccountController"]
-    SEC --> UC["AuthController + UserController"]
-    WG["WorkloadGenerator: deterministic requests"] --> SR["SimulationRunner: fixed thread pool + semaphore"]
-    SR --> TS["TransactionService: duplicate check, validation, retries"]
+    subgraph FE["1. Frontend — Presentation Layer"]
+        UI["HTML / CSS / JavaScript / Chart.js"]
+    end
+
+    subgraph SEC["2. Security Layer"]
+        SS["Spring Security"]
+        AG["AccessGuard"]
+        SS --> AG
+    end
+
+    subgraph CL["3. Controller Layer — REST APIs"]
+        TC["TransactionController"]
+        RC["ReportController"]
+        AC["AccountController"]
+        UC["AuthController / UserController"]
+    end
+
+    subgraph SL["4. Service Layer — Business Logic"]
+        TS["TransactionService"]
+        V["TransactionValidator"]
+        EX["TransactionExecutor"]
+        FR["FailureRecorder"]
+        AS["AccountService"]
+        OS["OnboardingService"]
+
+        TS --> V
+        TS --> EX
+        TS --> FR
+    end
+
+    subgraph DL["5. Data Access Layer"]
+        RP["ReportRepository"]
+        PR["OnboardingRepository"]
+        DAO["JdbcTemplate Repositories"]
+    end
+
+    subgraph DBL["6. Database Layer"]
+        DB[("MySQL 8 / InnoDB")]
+    end
+
+    subgraph SIM["Simulation and Performance Testing"]
+        WG["WorkloadGenerator"]
+        SR["SimulationRunner"]
+        WG --> SR
+    end
+
+    subgraph OBS["Logging and Test Evidence"]
+        LOG["SLF4J / Logback"]
+        E["JUnit Benchmark Results"]
+    end
+
+    UI --> SS
+    SS --> TC & RC & AC & UC
+    TC -. Authorization .-> AG
     TC --> TS
-    TS --> V[TransactionValidator]
-    TS --> EX["TransactionExecutor: monetary transaction"]
-    TS --> FR["FailureRecorder: separate recording transaction"]
-    RC --> RP[ReportRepository]
-    RC --> AS[AccountService]
-    UC --> OS["OnboardingService / authentication"]
-    UC --> PR["OnboardingRepository: self-profile queries"]
-    PR --> DB
-    EX --> DAO["JdbcTemplate repositories"]
-    FR --> DAO
-    TS --> DAO
-    AS --> DAO
-    OS --> DAO
-    RP --> DB[("MySQL 8 / InnoDB")]
-    DAO --> DB
-    TS -. MDC and outcomes .-> LOG["SLF4J / Logback file and console"]
-    SR -. run counters .-> E["JUnit benchmark results"]
+    RC --> RP
+    AC --> AS & RP
+    UC --> OS & PR & DAO
+
+    SR --> TS
+
+    TS & EX & FR & AS & OS --> DAO
+    RP & PR & DAO --> DB
+
+    TS -. Logging .-> LOG
+    SR -. Performance metrics .-> E
+
+    style FE fill:#DBEAFE,stroke:#2563EB,color:#172554
+    style SEC fill:#FEE2E2,stroke:#DC2626,color:#450A0A
+    style CL fill:#EDE9FE,stroke:#7C3AED,color:#2E1065
+    style SL fill:#DCFCE7,stroke:#16A34A,color:#052E16
+    style DL fill:#FEF3C7,stroke:#D97706,color:#451A03
+    style DBL fill:#CFFAFE,stroke:#0891B2,color:#083344
+    style SIM fill:#FFEDD5,stroke:#EA580C,color:#431407
+    style OBS fill:#F1F5F9,stroke:#64748B,color:#0F172A
 ```
 
 ## Monetary transaction lifecycle
