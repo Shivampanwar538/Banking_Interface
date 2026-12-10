@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/** Reads account activity, audit entries and dashboard totals. */
 @Repository
 public class ReportRepository {
 
@@ -33,10 +34,12 @@ public class ReportRepository {
 
     private final NamedParameterJdbcTemplate jdbc;
 
+    /** Uses named SQL parameters for report queries. */
     public ReportRepository(NamedParameterJdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 
+    /** Matches transactions when either account belongs to the selected branch. */
     private static String scope(Long branchId, String alias) {
         if (branchId == null) {
             return "";
@@ -54,6 +57,7 @@ public class ReportRepository {
                 """.formatted(alias);
     }
 
+    /** Limits account rankings to the given branch when one is supplied. */
     private static String accountScope(Long branchId) {
         return branchId == null ? "" : """
                 where x.account_number in (
@@ -62,6 +66,7 @@ public class ReportRepository {
                 """;
     }
 
+    /** Supplies the branch ID to queries that need a branch filter. */
     private static Map<String, Object> branchParams(Long branchId) {
         Map<String, Object> params = new HashMap<>();
 
@@ -72,6 +77,7 @@ public class ReportRepository {
         return params;
     }
 
+    /** Ranks up to ten accounts by successful transaction count, then by total amount. */
     public List<Map<String, Object>> topAccounts(Long branchId) {
         String sql = """
                 %s
@@ -84,6 +90,7 @@ public class ReportRepository {
         return jdbc.queryForList(sql, branchParams(branchId));
     }
 
+    /** Lists accounts whose successful transaction count exceeds the given limit. */
     public List<Map<String, Object>> busyAccounts(int min, Long branchId) {
         Map<String, Object> params = branchParams(branchId);
         params.put("min", min);
@@ -99,6 +106,7 @@ public class ReportRepository {
         return jdbc.queryForList(sql, params);
     }
 
+    /** Counts matching reasons across failed transactions and rejected requests. */
     public List<Map<String, Object>> failuresByReason(Long branchId) {
         String sql = """
                 select y.error_category, y.reason, count(*) as occurrences
@@ -123,6 +131,7 @@ public class ReportRepository {
         return jdbc.queryForList(sql, branchParams(branchId));
     }
 
+    /** Totals successful transaction amounts and counts by day and type. */
     public List<Map<String, Object>> dailyAmountByType(Long branchId) {
         String sql = """
                 select date_format(t.created_at, '%%Y-%%m-%%d') as `day`,
@@ -140,6 +149,7 @@ public class ReportRepository {
     }
 
 
+    /** Finds transactions involving the customer's accounts, optionally within one branch. */
     public PageResult customerHistory(long customerId, Long branchId, int page, int size) {
         Map<String, Object> params = branchParams(branchId);
         params.put("id", customerId);
@@ -160,6 +170,7 @@ public class ReportRepository {
         return history(where, params, page, size);
     }
 
+    /** Finds transactions where the account sent or received money. */
     public PageResult accountHistory(String accountNumber, int page, int size) {
         String where = """
                 (t.source_account = :id or t.destination_account = :id)
@@ -168,6 +179,7 @@ public class ReportRepository {
         return history(where, Map.of("id", accountNumber), page, size);
     }
 
+    /** Returns matching transactions newest first, along with any failure reasons. */
     private PageResult history(String where, Map<String, Object> params, int page, int size) {
         int safeSize = Math.min(Math.max(size, 1), 100);
         int safePage = Math.max(page, 0);
@@ -199,6 +211,7 @@ public class ReportRepository {
         return new PageResult(rows, total, safePage, safeSize);
     }
 
+    /** Searches account numbers by prefix and pages the results for the given customer or branch. */
     public PageResult accounts(Long branchId, Long customerId, String q, int page, int size) {
         int safeSize = Math.min(Math.max(size, 1), 100);
         int safePage = Math.max(page, 0);
@@ -255,6 +268,7 @@ public class ReportRepository {
         return new PageResult(rows, total, safePage, safeSize);
     }
 
+    /** Collects balances, activity totals and chart data for a branch or the whole bank. */
     public Map<String, Object> dashboard(Long branchId) {
         Map<String, Object> params = branchParams(branchId);
         String accountWhere = branchId == null ? "" : "where branch_id = :branchId";
@@ -336,6 +350,7 @@ public class ReportRepository {
 
         return d;
     }
+    /** Pages audit entries newest first and includes the error category when available. */
     public PageResult auditHistory(Long branchId, int page, int size) {
         int safeSize = Math.min(Math.max(size, 1), 100);
         int safePage = Math.max(page, 0);

@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 
+/** Checks that a failed credit also reverses the debit in a transfer. */
 @SpringBootTest
 @ActiveProfiles("test")
 class TransferRollbackTest {
@@ -23,9 +24,12 @@ class TransferRollbackTest {
     @Autowired TransactionService service;
     @Autowired JdbcTemplate jdbc;
 
+    /** Prepares the two transfer accounts before the test. */
     @BeforeEach void before() { reset(); }
+    /** Clears the test records and restores both balances afterward. */
     @AfterEach void after() { reset(); }
 
+    /** Removes rollback test rows and restores the two starting balances. */
     private void reset() {
         jdbc.update("delete from transaction_audit where transaction_id like 'TXN-RB%'");
         jdbc.update("delete from failed_transaction where transaction_id like 'TXN-RB%'");
@@ -34,10 +38,12 @@ class TransferRollbackTest {
         jdbc.update("update account set balance = 1500.00 where account_number = 'ACC1000002'");
     }
 
+    /** Reads the stored balance for either side of the transfer. */
     private BigDecimal balanceOf(String accountNumber) {
         return jdbc.queryForObject("select balance from account where account_number = ?", BigDecimal.class, accountNumber);
     }
 
+    /** Fills the destination to its limit and checks that the failed transfer preserves both balances. */
     @Test
     void failureAfterTheDebitUndoesTheDebitAndIsRecorded() {
         jdbc.update("update account set balance = ? where account_number = 'ACC1000002'", new BigDecimal(MAX_BALANCE));

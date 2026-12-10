@@ -7,9 +7,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
+/** Builds repeatable transaction batches for simulations. */
 public class WorkloadGenerator {
     private static final List<String> CHANNELS = List.of("ATM", "INTERNET", "BRANCH", "MOBILE", "UPI");
 
+    /** Mixes deposits, withdrawals and transfers with planned invalid and duplicate requests. */
     public List<TransactionRequest> generate(int count, long seed, List<String> accounts) {
         if (accounts.size() < 2) {
             throw new IllegalArgumentException("at least two accounts are needed");
@@ -52,6 +54,7 @@ public class WorkloadGenerator {
         return requests;
     }
 
+    /** Gives a small group of accounts extra traffic to exercise concurrent updates. */
     private String pick(Random random, List<String> accounts, int hotCount) {
         return random.nextInt(100) < 50 ? accounts.get(random.nextInt(hotCount)) : accounts.get(random.nextInt(accounts.size()));
     }

@@ -25,14 +25,19 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
+/** Handles sign-in, session details and password changes. */
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
     private static final Logger log = LoggerFactory.getLogger(AuthController.class);
 
+    /** Holds the username and password submitted at sign-in. */
     record LoginRequest(String username, String password) {}
+    /** Holds the current password and its proposed replacement. */
     record PasswordRequest(String currentPassword, String newPassword) {}
+    /** Contains the signed-in user's role, linked IDs and password-change flag. */
     record Me(String username, String role, Long customerId, Long branchId, boolean mustChangePassword) {
+        /** Selects the user details the browser can see. */
         static Me of(AppUser user) {
             return new Me(user.username(), user.role(), user.customerId(), user.branchId(), user.mustChangePassword());
         }
@@ -43,6 +48,7 @@ public class AuthController {
     private final AppUserRepository users;
     private final PasswordEncoder passwordEncoder;
 
+    /** Sets up password checks, user lookups and session storage. */
     public AuthController(AuthenticationManager authenticationManager,
                           SecurityContextRepository securityContextRepository,
                           AppUserRepository users, PasswordEncoder passwordEncoder) {
@@ -52,6 +58,7 @@ public class AuthController {
         this.passwordEncoder = passwordEncoder;
     }
 
+    /** Makes the CSRF token available to the browser. */
     @GetMapping("/csrf")
     public ResponseEntity<Void> csrf(HttpServletRequest request) {
         CsrfToken token = (CsrfToken) request.getAttribute(CsrfToken.class.getName());
@@ -61,6 +68,7 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 
+    /** Checks the credentials and changes the session ID on successful sign-in. */
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody LoginRequest body, HttpServletRequest request,
                                    HttpServletResponse response) {
@@ -80,11 +88,13 @@ public class AuthController {
         return ResponseEntity.ok(Me.of(user));
     }
 
+    /** Returns the identity stored in the current session. */
     @GetMapping("/me")
     public Me me(@AuthenticationPrincipal AppUserDetails me) {
         return Me.of(me.user());
     }
 
+    /** Checks the current password, saves the new one and refreshes the session. */
     @PostMapping("/password")
     public Me changePassword(@AuthenticationPrincipal AppUserDetails me, @RequestBody PasswordRequest body,
                              HttpServletRequest request, HttpServletResponse response) {
@@ -103,6 +113,7 @@ public class AuthController {
         return Me.of(updated);
     }
 
+    /** Stores the signed-in identity for this request and later requests. */
     private void saveLogin(Authentication authentication, HttpServletRequest request, HttpServletResponse response) {
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authentication);

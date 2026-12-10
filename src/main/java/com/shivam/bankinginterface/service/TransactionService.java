@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 
+/** Processes transaction requests and records their outcomes. */
 @Service
 public class TransactionService {
     private static final Logger log = LoggerFactory.getLogger(TransactionService.class);
@@ -24,9 +25,12 @@ public class TransactionService {
 
     private final AtomicInteger retries = new AtomicInteger();
     private final AtomicInteger successfulRetries = new AtomicInteger();
+    /** Counts additional execution attempts after lock conflicts. */
     public int getRetries() { return retries.get(); }
+    /** Counts requests that succeeded on a retry. */
     public int getSuccessfulRetries() { return successfulRetries.get(); }
 
+    /** Connects validation, balance updates, duplicate checks and failure recording. */
     public TransactionService(TransactionValidator validator, TransactionExecutor executor,
                               FailureRecorder recorder, BankTransactionRepository transactions) {
         this.validator = validator;
@@ -35,6 +39,7 @@ public class TransactionService {
         this.transactions = transactions;
     }
 
+    /** Adds request details to the log context and clears them when processing ends. */
     public TransactionResult process(TransactionRequest request) {
         long start = System.nanoTime();
         MDC.put("txn", String.valueOf(request.transactionId()));
@@ -47,6 +52,7 @@ public class TransactionService {
         }
     }
 
+    /** Checks for a duplicate, validates the request and records the outcome. */
     private TransactionResult handle(TransactionRequest request, long start) {
         String id = request.transactionId();
         if (id == null || id.isBlank()) {
@@ -72,6 +78,7 @@ public class TransactionService {
         }
     }
 
+    /** Uses INTERNET when the request has no channel. */
     private TransactionRequest withChannel(TransactionRequest r) {
         if (r.channel() != null && !r.channel().isBlank()) {
             return r;
@@ -80,6 +87,7 @@ public class TransactionService {
                 r.amount(), r.type(), "INTERNET");
     }
 
+    /** Saves a failure, falling back to a rejected-request record if needed. */
     private TransactionResult recorded(TransactionRequest r, String status, ErrorCategory category, String reason, long start) {
         try {
             recorder.record(r, status, category, reason, elapsedMs(start));
@@ -92,6 +100,7 @@ public class TransactionService {
         return new TransactionResult(r.transactionId(), status, reason);
     }
 
+    /** Reports a repeated transaction ID and tries to audit the repeat. */
     private TransactionResult duplicate(String id, long start) {
         try {
             recorder.recordDuplicate(id, elapsedMs(start));
@@ -102,16 +111,19 @@ public class TransactionService {
         return new TransactionResult(id, "DUPLICATE", ErrorCategory.DUPLICATE_TRANSACTION.getDefaultMessage());
     }
 
+    /** Returns the milliseconds since processing began. */
     private long elapsedMs(long start) {
         return (System.nanoTime() - start) / 1_000_000;
     }
 
+    /** Hides the account number in logs, showing at most its last four characters. */
     private static String mask(String account) {
         if (account == null || account.length() <= 4) {
             return "****";
         }
         return "****" + account.substring(account.length() - 4);
     }
+    /** Stores the rejected input and reports a system failure if storage fails. */
     private TransactionResult malformed(TransactionRequest r, String status, ErrorCategory category, String reason, long start) {
         try {
             String ref = recorder.recordMalformed(r, category, reason);
@@ -124,6 +136,7 @@ public class TransactionService {
                     ErrorCategory.SYSTEM_ERROR.getDefaultMessage());
         }
     }
+    /** Logs failures as errors and other unsuccessful outcomes as warnings. */
     private void logOutcome(String status, ErrorCategory category, String reason, long start, String requestRef) {
         String message ="result={} durationMs={} category={} reason={} requestRef={}";
         if (status.equals("FAILED")) {
@@ -136,6 +149,7 @@ public class TransactionService {
 
     private static final int MAX_ATTEMPTS = 3;
 
+    /** Tries execution up to three times when a database lock conflict occurs. */
     private void executeWithRetry(TransactionRequest r) {
         for (int attempt = 1; ; attempt++) {
             try {

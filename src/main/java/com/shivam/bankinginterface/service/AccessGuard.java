@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Objects;
 
+/** Checks which accounts, customers and reports a user may access. */
 @Component
 public class AccessGuard {
     private static final String ADMIN = "ADMIN";
@@ -17,10 +18,12 @@ public class AccessGuard {
 
     private final AccountRepository accounts;
 
+    /** Uses account records to check ownership and branch membership. */
     public AccessGuard(AccountRepository accounts) {
         this.accounts = accounts;
     }
 
+    /** Returns the manager's branch ID or null for an administrator's bank-wide report. */
     public Long reportBranch(AppUser user) {
         if (ADMIN.equals(user.role())) {
             return null;
@@ -31,6 +34,7 @@ public class AccessGuard {
         throw denied();
     }
 
+    /** Checks account access against the user's role, branch or customer ID. */
     public void checkAccount(AppUser user, String accountNumber) {
         if (ADMIN.equals(user.role())) {
             return;
@@ -43,6 +47,7 @@ public class AccessGuard {
         }
     }
 
+    /** Checks whether the user may view this customer's history. */
     public void checkCustomer(AppUser user, long customerId) {
         if (ADMIN.equals(user.role())) {
             return;
@@ -54,6 +59,7 @@ public class AccessGuard {
         }
     }
 
+    /** Checks the deposit destination or the source of a withdrawal or transfer. */
     public void checkSubmit(AppUser user, TransactionRequest request) {
         if (!MANAGER.equals(user.role()) && !CUSTOMER.equals(user.role())) {
             throw denied();
@@ -64,6 +70,7 @@ public class AccessGuard {
         }
     }
 
+    /** Creates the shared access-denied error. */
     private static AccessDeniedException denied() {
         return new AccessDeniedException("Not allowed");
     }

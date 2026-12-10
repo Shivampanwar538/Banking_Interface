@@ -15,6 +15,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 
+/** Checks report totals, account filters and branch visibility against the database. */
 @SpringBootTest
 @ActiveProfiles("test")
 @Transactional
@@ -25,11 +26,13 @@ class ReportRepositoryTest {
     @Autowired RejectedRequestRepository rejected;
     @Autowired JdbcTemplate jdbc;
 
+    /** Inserts a transaction with the details needed for a report test. */
     private void book(String id, String type, String src, String dst, String amount, String status) {
         transactions.insert(new BankTransaction(id, type, "ATM", src, dst, new BigDecimal(amount), status));
     }
 
 
+    /** Checks that page totals and rows count only the selected account's activity. */
     @Test
     void accountHistoryListsOnlyThatAccountInPages() {
         book("RPT-1", "DEPOSIT", null, "RPT-ACC", "10", "SUCCESS");
@@ -45,6 +48,7 @@ class ReportRepositoryTest {
         assertEquals(1, second.rows().size());
     }
 
+    /** Checks that a withdrawal appears in the account owner's history. */
     @Test
     void customerHistoryIncludesTheirAccountsTransactions() {
         book("RPT-C1", "WITHDRAWAL", "ACC1000002", null, "5", "SUCCESS");
@@ -54,6 +58,7 @@ class ReportRepositoryTest {
         assertTrue(page.rows().stream().anyMatch(r -> r.get("transaction_id").equals("RPT-C1")));
     }
 
+    /** Checks that the report includes accounts above the transaction count limit. */
     @Test
     void busyAccountsListsAccountsOverTheLimit() {
         book("RPT-B1", "DEPOSIT", null, "RPT-BUSY", "1", "SUCCESS");
@@ -67,6 +72,7 @@ class ReportRepositoryTest {
         assertTrue(rows.stream().noneMatch(r -> r.get("account_number").equals("RPT-QUIET")));
     }
 
+    /** Checks the ten-account limit and the branch filter. */
     @Test
     void topAccountsAreLimitedAndScopedToTheBranch() {
         book("RPT-T1", "DEPOSIT", null, "ACC1000001", "10", "SUCCESS");
@@ -79,6 +85,7 @@ class ReportRepositoryTest {
         assertTrue(branch1.stream().noneMatch(r -> r.get("account_number").equals("ACC1000002")));
     }
 
+    /** Checks that the report includes stored failures and malformed requests. */
     @Test
     void failuresByReasonCountsBothTables() {
         book("RPT-F1", "WITHDRAWAL", "ACC1000001", null, "99999", "REJECTED");
@@ -92,6 +99,7 @@ class ReportRepositoryTest {
         assertTrue(rows.stream().anyMatch(r -> r.get("reason").equals("RPT malformed reason")));
     }
 
+    /** Checks that today's deposit contributes to today's total. */
     @Test
     void dailyAmountIncludesTodaysDeposit() {
         book("RPT-D1", "DEPOSIT", null, "RPT-DAY", "100.50", "SUCCESS");
@@ -104,6 +112,7 @@ class ReportRepositoryTest {
         assertTrue(total.compareTo(new BigDecimal("100.50")) >= 0);
     }
 
+    /** Compares the dashboard's account count with the branch's stored count. */
     @Test
     void dashboardIsScopedToTheBranch() {
         long branch1Accounts = jdbc.queryForObject("select count(*) from account where branch_id = 1", Long.class);
@@ -116,6 +125,7 @@ class ReportRepositoryTest {
         assertNotNull(branch.get("daily"));
     }
 
+    /** Checks the number of accounts returned for one customer. */
     @Test
     void accountListFiltersByCustomer() {
         long expected = jdbc.queryForObject("select count(*) from account where customer_id = 2", Long.class);
@@ -125,6 +135,7 @@ class ReportRepositoryTest {
         assertEquals(expected, page.total());
         assertEquals((int) expected, page.rows().size());
     }
+    /** Checks that the audit page excludes another branch's entries. */
     @Test
     void auditHistoryRespectsBranchScope() {
         book("RPT-A1", "DEPOSIT", null,

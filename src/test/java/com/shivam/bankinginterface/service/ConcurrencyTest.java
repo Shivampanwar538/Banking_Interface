@@ -17,6 +17,7 @@ import java.util.concurrent.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 
+/** Checks account balances and outcomes when two requests run at the same time. */
 @SpringBootTest
 @ActiveProfiles("test")
 class ConcurrencyTest {
@@ -26,9 +27,12 @@ class ConcurrencyTest {
     @Autowired TransactionService service;
     @Autowired JdbcTemplate jdbc;
 
+    /** Restores the starting balances before each concurrency test. */
     @BeforeEach void before() { reset(); }
+    /** Clears the test transactions and restores balances after each test. */
     @AfterEach void after() { reset(); }
 
+    /** Removes concurrency test rows and resets the three accounts they use. */
     private void reset() {
         jdbc.update("delete from transaction_audit where transaction_id like 'TXN-C%'");
         jdbc.update("delete from failed_transaction where transaction_id like 'TXN-C%'");
@@ -38,22 +42,27 @@ class ConcurrencyTest {
         jdbc.update("update account set balance = 1500.00 where account_number = 'ACC1000002'");
     }
 
+    /** Builds a withdrawal against the shared test account. */
     private TransactionRequest withdrawal(String id, String amount) {
         return new TransactionRequest(id, ACCOUNT, null, new BigDecimal(amount), "WITHDRAWAL", "ATM");
     }
 
+    /** Builds an ATM transfer between the two specified accounts. */
     private TransactionRequest transfer(String id, String from, String to, String amount) {
         return new TransactionRequest(id, from, to, new BigDecimal(amount), "TRANSFER", "ATM");
     }
 
+    /** Reads the stored balance for one account number. */
     private BigDecimal balanceOf(String accountNumber) {
         return jdbc.queryForObject("select balance from account where account_number = ?", BigDecimal.class, accountNumber);
     }
 
+    /** Counts rows for one transaction ID in the selected table. */
     private int count(String table, String id) {
         return jdbc.queryForObject("select count(*) from " + table + " where transaction_id = ?", Integer.class, id);
     }
 
+    /** Starts both requests together on separate threads and waits for both outcomes. */
     private List<TransactionResult> race(TransactionRequest x, TransactionRequest y) throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         CyclicBarrier barrier = new CyclicBarrier(2);
@@ -67,6 +76,7 @@ class ConcurrencyTest {
     }
 
 
+    /** Checks that competing withdrawals cannot spend the same balance twice. */
     @Test
     void onlyOneOfTwoCompetingWithdrawalsSucceeds() throws Exception {
         for (int round = 0; round < ROUNDS; round++) {
@@ -96,6 +106,7 @@ class ConcurrencyTest {
     }
 
 
+    /** Checks that simultaneous copies cause one debit and two audit entries. */
     @Test
     void sameTransactionIdSentTwiceAtOnceChangesBalanceOnce() throws Exception {
         for (int round = 0; round < ROUNDS; round++) {
@@ -116,6 +127,7 @@ class ConcurrencyTest {
         }
     }
 
+    /** Checks that opposite transfers finish and restore both starting balances. */
     @Test
     void oppositeTransfersAtTheSameTimeBothSucceed() throws Exception {
         for (int round = 0; round < ROUNDS; round++) {

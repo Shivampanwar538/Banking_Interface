@@ -18,6 +18,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 
+/** Checks branch registration, customer account opening and login creation. */
 @SpringBootTest
 @ActiveProfiles("test")
 @Transactional
@@ -28,11 +29,13 @@ class OnboardingServiceTest {
 
     private final AppUser manager = new AppUser(0, "mgr", "x", "BRANCH_MANAGER", null, 1L, false);
 
+    /** Builds a walk-in request with the supplied email and valid personal details. */
     private OnboardingService.WalkInRequest walkIn(String email) {
         return new OnboardingService.WalkInRequest("Test", "Person", email, "9876501234", "1 Test Road",
                 LocalDate.of(1990, 1, 1));
     }
 
+    /** Checks the first account's balance, branch and temporary login. */
     @Test
     void walkInCreatesCustomerAccountAndLogin() {
         OnboardingService.WalkInResult result = service.openWalkIn(manager, walkIn("walkin-test-1@example.com"));
@@ -64,6 +67,7 @@ class OnboardingServiceTest {
                 Boolean.class, "walkin-test-1@example.com"));
     }
 
+    /** Checks that a second walk-in registration cannot reuse an email. */
     @Test
     void sameEmailTwiceIsAConflict() {
         service.openWalkIn(manager, walkIn("walkin-test-2@example.com"));
@@ -71,6 +75,7 @@ class OnboardingServiceTest {
         assertThrows(ConflictException.class, () -> service.openWalkIn(manager, walkIn("walkin-test-2@example.com")));
     }
 
+    /** Checks that an administrator cannot open a walk-in account. */
     @Test
     void onlyManagersMayOpenWalkIns() {
         AppUser admin = new AppUser(1, "admin", "x", "ADMIN", null, null, false);
@@ -78,6 +83,7 @@ class OnboardingServiceTest {
         assertThrows(AccessDeniedException.class, () -> service.openWalkIn(admin, walkIn("walkin-test-3@example.com")));
     }
 
+    /** Checks invalid email, name, phone number and date of birth. */
     @Test
     void badInputIsRefused() {
         assertThrows(BadRequestException.class, () -> service.openWalkIn(manager, walkIn("not-an-email")));
@@ -92,6 +98,7 @@ class OnboardingServiceTest {
                         "1 Road", LocalDate.now().plusDays(1))));
     }
 
+    /** Checks the new manager's role, assigned branch and temporary password length. */
     @Test
     void createManagerStoresABranchManager() {
         OnboardingService.CreatedUser created =
@@ -106,6 +113,7 @@ class OnboardingServiceTest {
         assertEquals(10, created.temporaryPassword().length());
     }
 
+    /** Checks for a missing branch and an already registered username. */
     @Test
     void createManagerRefusesUnknownBranchAndTakenUsername() {
         assertThrows(BadRequestException.class,
@@ -116,6 +124,7 @@ class OnboardingServiceTest {
                 () -> service.createManager(new OnboardingService.ManagerRequest("mgr-test-3", 1)));
     }
 
+    /** Checks that the returned ID identifies the new branch. */
     @Test
     void createBranchStoresABranch() {
         long id = service.createBranch(new OnboardingService.BranchRequest(
@@ -126,6 +135,7 @@ class OnboardingServiceTest {
                 """, Integer.class, id));
     }
 
+    /** Checks that two branches cannot share an IFSC code. */
     @Test
     void duplicateIfscIsAConflict() {
         OnboardingService.BranchRequest request = new OnboardingService.BranchRequest(
@@ -135,12 +145,14 @@ class OnboardingServiceTest {
         assertThrows(ConflictException.class, () -> service.createBranch(request));
     }
 
+    /** Checks that an invalid IFSC code prevents branch registration. */
     @Test
     void badIfscIsRefused() {
         assertThrows(BadRequestException.class, () -> service.createBranch(new OnboardingService.BranchRequest(
                 "Test Branch", "BAD", "1 Test Road", "Chandigarh", "Chandigarh", "160017")));
     }
 
+    /** Checks that a second account uses the same customer and login. */
     @Test
     void additionalAccountReusesCustomerAndLogin() {
         var first = service.openWalkIn(manager, walkIn("walkin-extra@example.com"));
@@ -165,6 +177,7 @@ class OnboardingServiceTest {
         assertEquals("ACTIVE", account.get("status"));
     }
 
+    /** Checks that opening another account requires an existing customer and a branch manager. */
     @Test
     void additionalAccountRejectsMissingCustomerAndNonManagers() {
         assertThrows(BadRequestException.class, () -> service.openAdditionalAccount(manager, -1L));

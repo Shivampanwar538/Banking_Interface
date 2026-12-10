@@ -14,6 +14,7 @@ import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+/** Checks where failed, duplicate and malformed transaction attempts are stored. */
 @SpringBootTest
 @ActiveProfiles("test")
 @Transactional
@@ -21,18 +22,22 @@ class FailureRecorderTest {
     @Autowired FailureRecorder recorder;
     @Autowired JdbcTemplate jdbc;
 
+    /** Builds a withdrawal larger than the test account's balance. */
     private TransactionRequest withdrawal(String id) {
         return new TransactionRequest(id, "ACC1000001", null, new BigDecimal("99999.00"), "WITHDRAWAL", "ATM");
     }
 
+    /** Counts rows with the transaction ID in the selected table. */
     private int count(String table, String id) {
         return jdbc.queryForObject("select count(*) from " + table + " where transaction_id = ?", Integer.class, id);
     }
 
+    /** Records a withdrawal rejected for insufficient funds. */
     private void rejectInsufficient(String id) {
         recorder.record(withdrawal(id), "REJECTED", ErrorCategory.INSUFFICIENT_BALANCE, "Insufficient balance", 5);
     }
 
+    /** Checks that a rejection creates one transaction, failure and audit row. */
     @Test
     void rejectionWritesTransactionFailureAndAuditRows() {
         rejectInsufficient("TXN-R1");
@@ -42,6 +47,7 @@ class FailureRecorderTest {
         assertEquals(1, count("transaction_audit", "TXN-R1"));
     }
 
+    /** Checks the error category stored for insufficient funds. */
     @Test
     void failureRowKeepsCategoryAndReason() {
         rejectInsufficient("TXN-R2");
@@ -51,6 +57,7 @@ class FailureRecorderTest {
         assertEquals("INSUFFICIENT_BALANCE", category);
     }
 
+    /** Checks that a duplicate adds an audit entry without a second transaction. */
     @Test
     void duplicateAttemptAddsOnlyAnAuditRow() {
         rejectInsufficient("TXN-R3");
@@ -61,12 +68,14 @@ class FailureRecorderTest {
         assertEquals(2, count("transaction_audit", "TXN-R3"));
     }
 
+    /** Checks that a second rejection cannot reuse the original transaction ID. */
     @Test
     void sameIdRecordedTwiceIsRefused() {
         rejectInsufficient("TXN-R4");
 
         assertThrows(DuplicateKeyException.class, () -> rejectInsufficient("TXN-R4"));
     }
+    /** Checks that malformed input gets a request reference and no transaction row. */
     @Test
     void malformedRequestGoesOnlyToRejectedRequest() {
         TransactionRequest r = new TransactionRequest("TXN-R5", null, "ACC1000001",

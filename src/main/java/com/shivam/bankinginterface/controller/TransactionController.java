@@ -13,17 +13,20 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/** Accepts deposits, withdrawals and transfers through the API. */
 @RestController
 @RequestMapping("/api/transactions")
 public class TransactionController {
     private final TransactionService service;
     private final AccessGuard guard;
 
+    /** Connects transaction processing to the account access checks. */
     public TransactionController(TransactionService service, AccessGuard guard) {
         this.service = service;
         this.guard = guard;
     }
 
+    /** Checks permission, processes the request and returns its HTTP status. */
     @PostMapping
     public ResponseEntity<TransactionResult> submit(@AuthenticationPrincipal AppUserDetails me,
                                                     @RequestBody TransactionRequest request) {

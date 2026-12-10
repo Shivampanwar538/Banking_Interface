@@ -17,13 +17,19 @@ import java.time.LocalDate;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
+/** Opens customer accounts and registers branches and manager logins. */
 @Service
 public class OnboardingService {
+    /** Holds the personal details needed to register a walk-in customer. */
     public record WalkInRequest(String firstName, String lastName, String email, String phone, String address,
                                 LocalDate dateOfBirth) {}
+    /** Returns the new customer ID, account number and first-login credentials. */
     public record WalkInResult(long customerId, String accountNumber, String username, String temporaryPassword) {}
+    /** Names the login and branch for a new manager. */
     public record ManagerRequest(String username, long branchId) {}
+    /** Returns the username and temporary password for a new login. */
     public record CreatedUser(String username, String temporaryPassword) {}
+    /** Holds the name, IFSC code and address of a new branch. */
     public record BranchRequest(String name, String ifscCode, String address, String city, String state, String postalCode) {}
 
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
@@ -35,13 +41,14 @@ public class OnboardingService {
     private final AppUserRepository users;
     private final PasswordEncoder encoder;
 
+    /** Connects customer and branch records with login creation and password hashing. */
     public OnboardingService(OnboardingRepository repository, AppUserRepository users, PasswordEncoder encoder) {
         this.repository = repository;
         this.users = users;
         this.encoder = encoder;
     }
 
-    // one database transaction: the customer, a first account at 0.00 and the customer's login, or nothing at all
+    /** Creates the customer, first zero-balance account and login in one database transaction. */
     @Transactional
     public WalkInResult openWalkIn(AppUser manager, WalkInRequest r) {
         if (!"BRANCH_MANAGER".equals(manager.role())) {
@@ -73,6 +80,7 @@ public class OnboardingService {
         }
     }
 
+    /** Creates a login for the given branch with a temporary password. */
     @Transactional
     public CreatedUser createManager(ManagerRequest r) {
         String username = clean(r.username());
@@ -88,16 +96,19 @@ public class OnboardingService {
         }
     }
 
+    /** Trims surrounding spaces and treats a missing value as empty. */
     private static String clean(String value) {
         return value == null ? "" : value.trim();
     }
 
+    /** Rejects invalid input with the supplied message. */
     private static void require(boolean ok, String message) {
         if (!ok) {
             throw new BadRequestException(message);
         }
     }
 
+    /** Validates the branch details and returns the new branch ID. */
     @Transactional
     public long createBranch(BranchRequest r) {
         String name = clean(r.name());
@@ -119,6 +130,7 @@ public class OnboardingService {
         }
     }
 
+    /** Uses the new database ID to assign a permanent account number. */
     private String createAccount(long customerId, long branchId) {
         String placeholder = "TMP" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         long accountId = repository.insertAccount(customerId, branchId, placeholder);
@@ -127,6 +139,7 @@ public class OnboardingService {
         return accountNumber;
     }
 
+    /** Opens another account at the manager's branch using the existing customer ID. */
     @Transactional
     public String openAdditionalAccount(AppUser manager, long customerId) {
         if (!"BRANCH_MANAGER".equals(manager.role())) {

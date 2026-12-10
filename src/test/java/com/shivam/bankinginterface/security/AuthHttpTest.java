@@ -21,6 +21,7 @@ import java.net.http.HttpResponse;
 import static org.junit.jupiter.api.Assertions.*;
 
 
+/** Checks sign-in, session permissions and profile access over HTTP. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "management.server.port=-1")
 @ActiveProfiles("test")
 class AuthHttpTest {
@@ -34,6 +35,7 @@ class AuthHttpTest {
     private final CookieManager cookies = new CookieManager();
     private final HttpClient client = HttpClient.newBuilder().cookieHandler(cookies).build();
 
+    /** Creates test logins, including one that requires a password change. */
     @BeforeEach
     void createUsers() {
         removeUsers();
@@ -43,6 +45,7 @@ class AuthHttpTest {
         users.insert("http-test-newbie", hash, "CUSTOMER", 3L, null, true);
     }
 
+    /** Removes the logins created for the HTTP tests. */
     @AfterEach
     void removeUsers() {
         jdbc.update("""
@@ -50,20 +53,24 @@ class AuthHttpTest {
                 """);
     }
 
+    /** Builds a URL using the test server's assigned port. */
     private URI uri(String path) {
         return URI.create("http://localhost:" + port + path);
     }
 
+    /** Sends a GET request with the test client's session cookies. */
     private HttpResponse<String> get(String path) throws Exception {
         return client.send(HttpRequest.newBuilder(uri(path)).GET().build(), HttpResponse.BodyHandlers.ofString());
     }
 
+    /** Fetches the CSRF cookie and returns its value. */
     private String xsrfToken() throws Exception {
         get("/api/auth/csrf");
         return cookies.getCookieStore().getCookies().stream()
                 .filter(c -> c.getName().equals("XSRF-TOKEN")).map(HttpCookie::getValue).findFirst().orElseThrow();
     }
 
+    /** Sends a JSON request with or without a CSRF header. */
     private HttpResponse<String> postJson(String path, String json, boolean withToken) throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(uri(path))
                 .header("Content-Type", "application/json")
@@ -74,15 +81,18 @@ class AuthHttpTest {
         return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
+    /** Posts the supplied credentials with a CSRF token. */
     private HttpResponse<String> login(String username, String password) throws Exception {
         return postJson("/api/auth/login", "{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}", true);
     }
 
+    /** Expects HTTP 401 when a signed-out client requests a report. */
     @Test
     void reportsNeedALogin() throws Exception {
         assertEquals(401, get("/api/reports/top-accounts").statusCode());
     }
 
+    /** Checks the responses to an incorrect password and a missing CSRF token. */
     @Test
     void wrongPasswordAndMissingCsrfTokenAreRefused() throws Exception {
         assertEquals(401, login("http-test-admin", "wrong").statusCode());
@@ -90,6 +100,7 @@ class AuthHttpTest {
                 "{\"username\":\"http-test-admin\",\"password\":\"" + PASSWORD + "\"}", false).statusCode());
     }
 
+    /** Checks that a signed-in administrator can read the top accounts report. */
     @Test
     void adminLogsInAndReadsReports() throws Exception {
         assertEquals(200, login("http-test-admin", PASSWORD).statusCode());
@@ -98,6 +109,7 @@ class AuthHttpTest {
         assertEquals(200, get("/api/reports/top-accounts").statusCode());
     }
 
+    /** Checks that customers cannot read audit or top account reports. */
     @Test
     void customerCannotOpenAggregateReports() throws Exception {
         assertEquals(200, login("http-test-customer", PASSWORD).statusCode());
@@ -105,6 +117,7 @@ class AuthHttpTest {
         assertEquals(403, get("/api/reports/top-accounts").statusCode());
     }
 
+    /** Checks that changing a temporary password unlocks customer history. */
     @Test
     void temporaryPasswordMustBeChangedFirst() throws Exception {
         assertEquals(200, login("http-test-newbie", PASSWORD).statusCode());
@@ -118,6 +131,7 @@ class AuthHttpTest {
         assertEquals(200, changed.statusCode());
         assertEquals(200, get("/api/reports/customer-history/3").statusCode());
     }
+    /** Expects HTTP 403 for a deposit submitted by an administrator. */
     @Test
     void adminCannotSubmitTransactions() throws Exception {
         assertEquals(200, login("http-test-admin", PASSWORD).statusCode());
@@ -132,11 +146,13 @@ class AuthHttpTest {
             }
             """, true).statusCode());
     }
+    /** Expects HTTP 401 when a signed-out client requests a profile. */
     @Test
     void profileRequiresAuthentication() throws Exception {
         assertEquals(401, get("/api/me/profile").statusCode());
     }
 
+    /** Checks that a customer profile includes its customer ID and omits password data. */
     @Test
     void customerCanReadOwnProfile() throws Exception {
         assertEquals(200,
@@ -149,6 +165,7 @@ class AuthHttpTest {
         assertFalse(response.body().contains("password"));
     }
 
+    /** Checks that an administrator's profile omits customer IDs and passwords. */
     @Test
     void adminProfileContainsNoCustomerDetails() throws Exception {
         assertEquals(200,
@@ -162,6 +179,7 @@ class AuthHttpTest {
         assertFalse(response.body().contains("password"));
     }
 
+    /** Checks that a manager profile identifies its branch and omits customer IDs. */
     @Test
     void managerProfileContainsOwnBranch() throws Exception {
         users.insert("http-test-manager", encoder.encode(PASSWORD),

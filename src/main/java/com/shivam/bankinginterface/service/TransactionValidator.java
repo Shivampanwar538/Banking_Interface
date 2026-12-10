@@ -7,12 +7,15 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.util.Set;
 
+/** Checks a transaction request before any balances change. */
 @Component
 public class TransactionValidator {
     private static final BigDecimal MAX_AMOUNT = new BigDecimal("10000000.00");
+    /** Checks whether an account field is missing or contains only whitespace. */
     private static boolean blank(String s) { return s == null || s.isBlank(); }
     private static final Set<String> CHANNELS = Set.of("ATM", "INTERNET", "BRANCH", "MOBILE", "UPI");
 
+    /** Checks the operation, channel, amount and accounts required for the transaction. */
     public void validate(TransactionRequest tr) {
         String type = tr.type();
         if (type == null || !(type.equals("DEPOSIT") || type.equals("WITHDRAWAL") || type.equals("TRANSFER"))) {

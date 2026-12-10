@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
+/** Sets up starter logins when the user table is empty. */
 @Component
 @Profile("!test")
 public class DemoUsers implements ApplicationRunner {
@@ -19,6 +20,7 @@ public class DemoUsers implements ApplicationRunner {
     private final PasswordEncoder encoder;
     private final String demoPassword;
 
+    /** Takes the configured demo password and the tools for storing hashed logins. */
     public DemoUsers(AppUserRepository users, PasswordEncoder encoder,
                      @Value("${app.demo-password:}") String demoPassword) {
         this.users = users;
@@ -26,6 +28,7 @@ public class DemoUsers implements ApplicationRunner {
         this.demoPassword = demoPassword;
     }
 
+    /** Creates one login per role if the user table is empty. */
     @Override
     public void run(ApplicationArguments args) {
         if (users.count() > 0) {

@@ -12,12 +12,14 @@ import org.springframework.transaction.annotation.Transactional;
 import static org.junit.jupiter.api.Assertions.*;
 
 
+/** Checks how login records and password changes are stored. */
 @SpringBootTest
 @ActiveProfiles("test")
 @Transactional
 class AppUserRepositoryTest {
     @Autowired AppUserRepository users;
 
+    /** Checks that a manager's role, branch and password flag survive a database round trip. */
     @Test
     void storesAndFindsAUser() {
         users.insert("repo-test-mgr", "hash", "BRANCH_MANAGER", null, 1L, true);
@@ -30,11 +32,13 @@ class AppUserRepositoryTest {
         assertTrue(user.mustChangePassword());
     }
 
+    /** Checks that a missing username returns an empty result. */
     @Test
     void unknownUserIsEmpty() {
         assertTrue(users.findByUsername("nobody-here").isEmpty());
     }
 
+    /** Checks that the database rejects a second login with the same name. */
     @Test
     void usernameMustBeUnique() {
         users.insert("repo-test-dup", "hash", "ADMIN", null, null, true);
@@ -43,12 +47,14 @@ class AppUserRepositoryTest {
                 () -> users.insert("repo-test-dup", "hash", "ADMIN", null, null, true));
     }
 
+    /** Checks that a customer login needs a linked customer ID. */
     @Test
     void customerWithoutCustomerIdIsRefused() {
         assertThrows(DataAccessException.class,
                 () -> users.insert("repo-test-bad", "hash", "CUSTOMER", null, null, true));
     }
 
+    /** Checks that saving the new hash clears the password-change requirement. */
     @Test
     void updatePasswordClearsTheFlag() {
         users.insert("repo-test-pw", "old", "ADMIN", null, null, true);

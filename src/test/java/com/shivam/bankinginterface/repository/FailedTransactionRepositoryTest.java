@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+/** Checks how failure records link to transactions. */
 @SpringBootTest
 @ActiveProfiles("test")
 @Transactional
@@ -24,11 +25,13 @@ class FailedTransactionRepositoryTest {
     @Autowired BankTransactionRepository transactionRepository;
     @Autowired JdbcTemplate jdbcTemplate;
 
+    /** Creates a rejected withdrawal for a failure record to reference. */
     private void insertRejectedTransaction(String id) {
         transactionRepository.insert(new BankTransaction(id, "WITHDRAWAL", "ATM",
                 "ACC1000001", null, new BigDecimal("99999.00"), "REJECTED"));
     }
 
+    /** Checks that a rejected transaction can have a failure row. */
     @Test
     void savesFailureForExistingTransaction() {
         insertRejectedTransaction("TXN-F1");
@@ -40,6 +43,7 @@ class FailedTransactionRepositoryTest {
         assertEquals(1, rows);
     }
 
+    /** Checks that each transaction can have only one failure row. */
     @Test
     void secondFailureForSameTransactionIsRefused() {
         insertRejectedTransaction("TXN-F2");

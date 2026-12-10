@@ -24,6 +24,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+/** Creates demo logins for existing customers and branch managers on request. */
 @SpringBootTest
 @ActiveProfiles("test")
 @EnabledIfSystemProperty(named = "demo.logins", matches = "true")
@@ -33,6 +34,7 @@ class DemoLoginSeedTest {
     @Autowired PasswordEncoder encoder;
     @Autowired TransactionTemplate transaction;
 
+    /** Fills gaps in demo logins and writes newly issued passwords to a local file. */
     @Test
     void provisionDemoLogins() {
         assertEquals("bankinginterface", jdbc.queryForObject(
@@ -118,18 +120,21 @@ class DemoLoginSeedTest {
         System.out.println("Demo login provisioning committed. Private credential file: " + output);
     }
 
+    /** Checks username ownership before renaming a demo login. */
     private void rename(long id, String username) {
         assertTrue(users.findByUsername(username).map(u -> u.userId() == id).orElse(true),
                 "Username already belongs to another user: " + username);
         assertEquals(1, jdbc.update("update app_user set username = ? where user_id = ?", username, id));
     }
 
+    /** Adds IDs to a branch-based username when the name is already taken. */
     private String managerName(String base, long branchId, Long userId) {
         var existing = users.findByUsername(base);
         if (existing.isEmpty() || (userId != null && existing.get().userId() == userId)) return base;
         return base + "." + branchId + (userId == null ? "" : "." + userId);
     }
 
+    /** Stores and verifies a demo login, then keeps its temporary password for export. */
     private void create(String username, String role, Long customerId, Long branchId,
                         Map<Long, String> passwords) {
         assertTrue(users.findByUsername(username).isEmpty(), "Username already exists: " + username);
@@ -144,6 +149,7 @@ class DemoLoginSeedTest {
         passwords.put(user.userId(), password);
     }
 
+    /** Converts a value to text and rejects tabs or line breaks in the credential file. */
     private static String field(Object value) {
         String text = value == null ? "" : value.toString();
         assertFalse(text.contains("\t") || text.contains("\n") || text.contains("\r"),

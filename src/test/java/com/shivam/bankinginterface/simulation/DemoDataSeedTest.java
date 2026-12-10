@@ -50,6 +50,7 @@ class DemoDataSeedTest {
             {"Riya", "Singhal"}, {"Karan", "Anand"}, {"Tara", "Sood"}
     };
 
+    /** Replaces isolated benchmark data with demo customers and a month of account activity. */
     @Test
     void replaceBenchmarkWithDemoData() {
         check("bankinginterface".equals(jdbc.queryForObject("select database()", String.class)),
@@ -142,6 +143,7 @@ class DemoDataSeedTest {
                 demoAccounts.size(), sequence, success, rejected, failed);
     }
 
+    /** Stops cleanup if benchmark records and ordinary accounts are linked. */
     private void verifyBenchmarkIsIsolated() {
         check(count("""
                 select count(*) from account
@@ -168,6 +170,7 @@ class DemoDataSeedTest {
                 """) == 0, "Rejected requests mix demo and ordinary accounts. Cleanup aborted");
     }
 
+    /** Creates fictional customers and distributes their accounts across branches. */
     private void createDemoAccounts(List<Long> branches, LocalDateTime created) {
         for (int i = 0; i < NAMES.length; i++) {
             String[] name = NAMES[i];
@@ -196,6 +199,7 @@ class DemoDataSeedTest {
         }
     }
 
+    /** Opens a zero-balance demo account and assigns its permanent number. */
     private void createAccount(long customerId, long branchId, LocalDateTime created) {
         String placeholder = "TMP-DEMO-%02d".formatted(demoAccounts.size());
         GeneratedKeyHolder key = new GeneratedKeyHolder();
@@ -217,6 +221,7 @@ class DemoDataSeedTest {
         demoAccounts.add(number);
     }
 
+    /** Processes a demo request, checks its stored outcome and sets its activity time. */
     private void submit(TransactionTemplate tx, String type, String channel, String source,
                         String destination, BigDecimal amount, LocalDateTime when) {
         String id = "DEMO-SEED-%06d".formatted(++sequence);
@@ -247,25 +252,30 @@ class DemoDataSeedTest {
         });
     }
 
+    /** Picks a demo account, giving the first half of the list slightly more activity. */
     private String pickAccount() {
         // Mild activity variation, without the benchmark's concentrated hot-account bias.
         int bound = random.nextInt(4) == 0 ? demoAccounts.size() / 2 : demoAccounts.size();
         return demoAccounts.get(random.nextInt(bound));
     }
 
+    /** Picks a random amount within the supplied range, down to the cent. */
     private BigDecimal amount(int min, int max) {
         long cents = min * 100L + random.nextInt((max - min) * 100 + 1);
         return BigDecimal.valueOf(cents, 2);
     }
 
+    /** Chooses one of the supplied values at random. */
     private String pick(String... values) {
         return values[random.nextInt(values.length)];
     }
 
+    /** Returns the database count used by a demo data check. */
     private long count(String sql, Object... args) {
         return requireNonNull(jdbc.queryForObject(sql, Long.class, args));
     }
 
+    /** Stops the demo setup when a required condition fails. */
     private static void check(boolean condition, String message) {
         if (!condition) throw new IllegalStateException(message);
     }

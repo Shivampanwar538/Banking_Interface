@@ -18,25 +18,30 @@ import org.springframework.security.web.authentication.logout.HttpStatusReturnin
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 
+/** Sets up authentication, sessions and access rules for the banking API. */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
 
+    /** Provides BCrypt for hashing and checking passwords. */
     @Bean
     PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
+    /** Provides the authentication manager used at sign-in. */
     @Bean
     AuthenticationManager authenticationManager(AuthenticationConfiguration configuration) throws Exception {
         return configuration.getAuthenticationManager();
     }
 
+    /** Keeps the signed-in identity in the HTTP session. */
     @Bean
     SecurityContextRepository securityContextRepository() {
         return new HttpSessionSecurityContextRepository();
     }
 
+    /** Sets route permissions, CSRF protection, logout and temporary-password checks. */
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityContextRepository repository) throws Exception {
         http

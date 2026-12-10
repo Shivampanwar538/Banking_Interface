@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+/** Checks the link between audit entries and stored transactions. */
 @SpringBootTest
 @ActiveProfiles("test")
 @Transactional
@@ -23,6 +24,7 @@ class TransactionAuditRepositoryTest {
     @Autowired BankTransactionRepository transactionRepository;
     @Autowired JdbcTemplate jdbcTemplate;
 
+    /** Checks that an audit entry can reference a saved transaction. */
     @Test
     void savesAuditRowForExistingTransaction() {
         transactionRepository.insert(new BankTransaction("TXN-A1", "DEPOSIT", "ATM", null,
@@ -34,6 +36,7 @@ class TransactionAuditRepositoryTest {
                 "select count(*) from transaction_audit where transaction_id = ?", Integer.class, "TXN-A1");
         assertEquals(1, rows);
     }
+    /** Checks that the database rejects an audit entry with an unknown transaction ID. */
     @Test
     void refusesAuditRowForUnknownTransaction() {
         assertThrows(DataAccessException.class,

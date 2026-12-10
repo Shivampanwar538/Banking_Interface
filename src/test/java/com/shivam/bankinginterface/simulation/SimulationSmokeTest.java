@@ -16,6 +16,7 @@ import java.util.stream.IntStream;
 import static org.junit.jupiter.api.Assertions.*;
 
 
+/** Checks transaction outcomes and balances after a small concurrent run. */
 @SpringBootTest
 @ActiveProfiles("test")
 class SimulationSmokeTest {
@@ -25,9 +26,12 @@ class SimulationSmokeTest {
     @Autowired SimulationRunner runner;
     @Autowired JdbcTemplate jdbc;
 
+    /** Restores the starting state before the simulation. */
     @BeforeEach void before() { reset(); }
+    /** Clears simulation records and restores balances after the test. */
     @AfterEach void after() { reset(); }
 
+    /** Removes simulation rows and resets the ten test accounts. */
     private void reset() {
         jdbc.update("delete from transaction_audit where transaction_id like 'SIM%'");
         jdbc.update("delete from failed_transaction where transaction_id like 'SIM%'");
@@ -36,15 +40,18 @@ class SimulationSmokeTest {
         jdbc.update("update account set balance = 1000 + 500 * (account_id - 1) where account_id between 1 and 10");
     }
 
+    /** Sums the balances of the ten simulation accounts. */
     private BigDecimal totalBalance() {
         return jdbc.queryForObject("select sum(balance) from account where account_id between 1 and 10", BigDecimal.class);
     }
 
+    /** Sums successful simulation amounts for the given transaction type. */
     private BigDecimal successfulTotal(String type) {
         return jdbc.queryForObject("select coalesce(sum(amount), 0) from bank_transaction "
                 + "where transaction_id like 'SIM%' and status = 'SUCCESS' and type = ?", BigDecimal.class, type);
     }
 
+    /** Checks outcomes and the expected closing balance after 500 requests on five workers. */
     @Test
     void smallRunKeepsTheBooksConsistent() throws Exception {
         List<TransactionRequest> requests = new WorkloadGenerator().generate(500, 42, ACCOUNTS);

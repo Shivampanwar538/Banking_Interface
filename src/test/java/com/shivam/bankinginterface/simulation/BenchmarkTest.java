@@ -28,6 +28,7 @@ import org.slf4j.LoggerFactory;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+/** Measures throughput and checks balances across different worker counts. */
 @SpringBootTest
 @ActiveProfiles("test")
 @TestPropertySource(properties = {
@@ -52,6 +53,7 @@ class BenchmarkTest {
 
     private List<String> accounts;
 
+    /** Replaces old benchmark data with funded accounts for this run. */
     @BeforeEach
     void createAccounts() {
         removeAll();
@@ -62,6 +64,7 @@ class BenchmarkTest {
         }
     }
 
+    /** Removes benchmark data unless the run was configured to keep it. */
     @AfterEach
     void cleanup() {
         if (!Boolean.getBoolean("benchmark.keep")) {
@@ -69,11 +72,13 @@ class BenchmarkTest {
         }
     }
 
+    /** Deletes simulation records and benchmark accounts. */
     void removeAll() {
         cleanRows();
         jdbc.update("delete from account where account_number like 'BNC%'");
     }
 
+    /** Deletes simulation requests, transactions, failures and audit entries. */
     private void cleanRows() {
         jdbc.update("delete from transaction_audit where transaction_id like 'SIM%'");
         jdbc.update("delete from failed_transaction where transaction_id like 'SIM%'");
@@ -81,6 +86,7 @@ class BenchmarkTest {
         jdbc.update("delete from rejected_request where transaction_id like 'SIM%'");
     }
 
+    /** Restores starting balances and clears simulation records before comparing worker counts. */
     private void resetRun() {
         cleanRows();
         jdbc.update("update account set balance = ? where account_number like 'BNC%'", START_BALANCE);
@@ -90,15 +96,18 @@ class BenchmarkTest {
                 "reset left the balances wrong");
     }
 
+    /** Sums the balances across benchmark accounts. */
     private BigDecimal totalBalance() {
         return jdbc.queryForObject("select sum(balance) from account where account_number like 'BNC%'", BigDecimal.class);
     }
 
+    /** Sums successful simulation amounts for one transaction type. */
     private BigDecimal successfulTotal(String type) {
         return jdbc.queryForObject("select coalesce(sum(amount), 0) from bank_transaction "
                 + "where transaction_id like 'SIM%' and status = 'SUCCESS' and type = ?", BigDecimal.class, type);
     }
 
+    /** Checks outcome counts, nonnegative balances and the expected total balance. */
     private void verify(RunResult r, int total) {
         String run = r.workers() + " workers";
         assertEquals(total, r.success() + r.rejected() + r.failed() + r.duplicate(), run + ": every request needs one outcome");
@@ -111,6 +120,7 @@ class BenchmarkTest {
         assertEquals(0, totalBalance().compareTo(expected), run + ": money not conserved");
     }
 
+    /** Reads MySQL's global row-lock counters. */
     private Map<String, Long> rowLockStats() {
         Map<String, Long> stats = new HashMap<>();
         for (Map<String, Object> row : jdbc.queryForList("show global status like 'Innodb_row_lock%'")) {
@@ -119,10 +129,12 @@ class BenchmarkTest {
         return stats;
     }
 
+    /** Calculates how much one counter changed during a run. */
     private long delta(Map<String, Long> before, Map<String, Long> after, String key) {
         return after.getOrDefault(key, 0L) - before.getOrDefault(key, 0L);
     }
 
+    /** Appends the environment and measured results to the benchmark report. */
     private void writeResults(List<String> rows) throws IOException {
         String version = jdbc.queryForObject("select version()", String.class);
         String environment = "- Date: " + LocalDateTime.now() + "\n"
@@ -138,6 +150,7 @@ class BenchmarkTest {
                 StandardOpenOption.APPEND);
     }
 
+    /** Runs a warm-up, then compares worker counts using the same workload. */
     @Test
     void engineStaysCorrectAndWeMeasureThroughput() throws Exception {
         resetRun();

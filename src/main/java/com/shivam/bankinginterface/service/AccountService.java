@@ -11,14 +11,17 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Objects;
 
+/** Enforces the rules for freezing, unfreezing and closing accounts. */
 @Service
 public class AccountService {
     private final AccountRepository accounts;
 
+    /** Uses the account repository to lock accounts and save status changes. */
     public AccountService(AccountRepository accounts) {
         this.accounts = accounts;
     }
 
+    /** Locks the account and applies a valid status change for its branch manager. */
     @Transactional
     public String changeStatus(AppUser actor, String accountNumber, String action) {
         if (!"BRANCH_MANAGER".equals(actor.role())) {
@@ -55,6 +58,7 @@ public class AccountService {
         return target;
     }
 
+    /** Reports a conflict when the account's current state prevents the action. */
     private static void require(boolean ok, String message) {
         if (!ok) {
             throw new ConflictException(message);

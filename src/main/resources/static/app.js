@@ -1,21 +1,30 @@
 'use strict';
 
 // ---------- helpers ----------
+// Finds the first page element matching a CSS selector.
 const $ = (selector) => document.querySelector(selector);
+// Escapes text before inserting it into HTML.
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Opens a page and replaces the current browser history entry.
 const redirect = (path) => window.location.replace(path);
+// Returns the dashboard path for the user's role.
 const homeFor = (role) => (role === 'ADMIN' ? '/admin' : role === 'BRANCH_MANAGER' ? '/manager' : '/dashboard');
+// Creates a transaction ID for a new submission.
 const newId = () => 'TXN-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6).toUpperCase();
+// Chooses an error message from the API response or HTTP status.
 const problem = (res) => (res.data && (res.data.message || res.data.error)) || (res.status === 0 ? 'Server not reachable' : 'HTTP ' + res.status);
+// Formats an amount with Indian digit grouping and two decimal places.
 const money = (v) => Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// Finds the part of the layout where each screen is drawn.
 const content = () => $('#content');
 let me = null;
 
-// Inline feedback for the currently rendered page; the server remains authoritative.
+// Shows field errors as the user edits the form or tries to submit it.
 function liveValidation(rules, related = {}) {
   const root = content();
   const touched = new Set();
+  // Updates a field's error message and its screen reader attributes.
   function show(id, message) {
     const field = document.getElementById(id);
     if (!field) return;
@@ -34,6 +43,7 @@ function liveValidation(rules, related = {}) {
     if (message) field.setAttribute('aria-invalid', 'true');
     else field.removeAttribute('aria-invalid');
   }
+  // Runs the selected field rules and reports whether all of them passed.
   function check(ids = Object.keys(rules)) {
     let valid = true;
     for (const id of ids) {
@@ -46,12 +56,14 @@ function liveValidation(rules, related = {}) {
     }
     return valid;
   }
+  // Removes errors and resets the selected fields to their untouched state.
   function clear(ids = Object.keys(rules)) {
     for (const id of ids) {
       touched.delete(id);
       show(id, '');
     }
   }
+  // Rechecks the edited field and any related fields already in use.
   function onEdit(event) {
     const id = event.target.id;
     if (!Object.hasOwn(rules, id)) return;
@@ -62,14 +74,18 @@ function liveValidation(rules, related = {}) {
   return { check, clear };
 }
 
+// Builds a check for missing text or text that exceeds a field's limit.
 const requiredText = (label, max) => value => {
   const v = value.trim();
   if (!v) return label + ' is required';
   return v.length > max ? `Use at most ${max} characters` : '';
 };
+// Checks that an ID is a positive whole number JavaScript can represent exactly.
 const positiveId = value => /^\d+$/.test(value.trim()) && Number.isSafeInteger(Number(value)) && Number(value) > 0
   ? '' : 'Enter a positive whole-number ID';
+// Checks that an account number is present and fits the field.
 const accountError = value => requiredText('Account number', 20)(value);
+// Checks the amount's format, length and decimal places before submission.
 function amountError(value) {
   const v = value.trim();
   if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(v)) return 'Enter a positive amount with up to two decimal places';
@@ -77,18 +93,20 @@ function amountError(value) {
   if (v.split('.')[0].replace(/^0+/, '').length > 13) return 'Amount exceeds the supported limit';
   return '';
 }
+// Checks that the date is after 1 January 1900 and before today.
 function birthDateError(value) {
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   return value && value > '1900-01-01' && value < today ? '' : 'Enter a past date after 1 January 1900';
 }
 
+// Reads and decodes a cookie value by name.
 function readCookie(name) {
   const found = document.cookie.split('; ').find((c) => c.startsWith(name + '='));
   return found ? decodeURIComponent(found.substring(name.length + 1)) : '';
 }
 
-// every server call goes through here: JSON in and out, the CSRF header on POSTs, shared 401 and 403 handling
+// Sends a JSON API request and handles CSRF tokens and session redirects.
 async function api(url, options = {}) {
   const method = options.method || 'GET';
   const headers = { Accept: 'application/json' };
@@ -109,16 +127,20 @@ async function api(url, options = {}) {
   }
 }
 
+// Returns the role label shown to the user.
 const roleName = (role) => ({ADMIN: 'Administrator', BRANCH_MANAGER: 'Branch manager', CUSTOMER: 'Customer'}[role] || role);
 const statusValues = new Set(['SUCCESS','FAILED','REJECTED','DUPLICATE','ACTIVE','INACTIVE','FROZEN','CLOSED']);
+// Formats a table value as text, a status or an amount.
 function cell(key, value) {
   if (key === 'status' && statusValues.has(value)) return `<span class="status ${value}">${esc(value)}</span>`;
   if (['amount', 'balance', 'total_amount'].includes(key) && value != null) return `<span class="amount">₹ ${esc(value)}</span>`;
   return esc(value);
 }
+// Builds the heading and description for a workspace page.
 const pageIntro = (title, subtitle) => `<div class="pageIntro"><div><p class="eyebrow">BANKING WORKSPACE</p><h1>${esc(title)}</h1><p>${esc(subtitle)}</p></div></div>`;
 const loading = '<div class="loading" role="status"><span class="spinner"></span> Loading…</div>';
 
+// Displays query results as a table or shows an empty state.
 function table(rows) {
   if (!rows || rows.length === 0) return '<div class="empty"><strong>No records found</strong><p>There are no matching records to display.</p></div>';
   const columns = Object.keys(rows[0]);
@@ -127,6 +149,7 @@ function table(rows) {
   return `<div class="tableWrap"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
+// Builds page controls and disables them at the first and last pages.
 function pagerHtml(p) {
   const pages = Math.max(1, Math.ceil(p.total / p.size));
   return `<div class="pager"><button data-page="${p.page - 1}" ${p.page <= 0 ? 'disabled' : ''}>Previous</button>
@@ -134,15 +157,18 @@ function pagerHtml(p) {
     <button data-page="${p.page + 1}" ${p.page + 1 >= pages ? 'disabled' : ''}>Next</button></div>`;
 }
 
+// Connects each page button to the handler for that page number.
 function onPage(container, handler) {
   container.querySelectorAll('[data-page]').forEach((b) =>
     b.addEventListener('click', () => handler(Number(b.dataset.page))));
 }
 
+// Shows newly issued login details and the first-sign-in instructions.
 const credentials = (lines) => `<div class="card">${lines.map(([k, v]) => `<div>${esc(k)}: <b>${esc(v)}</b></div>`).join('')}
   <p class="muted">Shown only once. The user must choose a new password at first sign-in.</p></div>`;
 
 // ---------- layout ----------
+// Builds the navigation and sign-in controls for the current user.
 function layout() {
     const links = [];
     if (me) {
@@ -181,17 +207,21 @@ function layout() {
 }
 
 // ---------- public pages ----------
+// Displays the banking landing page.
 function renderHome() {
   content().innerHTML = `<section class="hero"><div><p class="eyebrow">BANKING TRANSACTION SYSTEM</p><h1>Banking made clear.</h1><p>Manage accounts, move money and review transactions with an auditable record of every outcome.</p><a class="button" href="${me ? homeFor(me.role) : '/login'}">${me ? 'Open dashboard' : 'Sign in to your workspace'} <span aria-hidden="true">→</span></a></div><div class="heroArt" aria-hidden="true"><div class="heroCard"><span>TRANSACTION SYSTEM</span><strong>₹</strong><div>Deposits · Withdrawals · Transfers</div></div></div></section><div class="featureGrid"><section><span class="featureIcon">↔</span><h3>Transactions</h3><p>Deposit, withdraw and transfer money.</p></section><section><span class="featureIcon">▤</span><h3>Account management</h3><p>View balances, account status and history.</p></section><section><span class="featureIcon">▦</span><h3>Reporting</h3><p>Review transaction activity with scoped dashboards.</p></section></div>`;
 }
 
+// Displays the sign-in form and handles password visibility and submission.
 function renderLogin() {
   content().innerHTML = `<section class="narrow loginPanel"><p class="eyebrow">WELCOME BACK</p><h1>Sign in</h1><p class="muted">Enter your credentials to access your banking workspace.</p>
     <label for="username">Username</label><input id="username" autocomplete="username" required>
     <label for="password">Password</label><div class="passwordField"><input id="password" type="password" autocomplete="current-password" required><button id="togglePassword" type="button" class="secondary" aria-pressed="false">Show</button></div>
     <div><button id="signin">Sign in</button></div><p id="message" class="FAILED"></p></section>`;
   const validation = liveValidation({
+    // Requires a username before sign-in.
     username: value => value.trim() ? '' : 'Enter your username',
+    // Requires a password before sign-in.
     password: value => value ? '' : 'Enter your password'
   });
   $('#togglePassword').addEventListener('click', () => {
@@ -200,6 +230,7 @@ function renderLogin() {
     $('#togglePassword').textContent = visible ? 'Hide' : 'Show';
     $('#togglePassword').setAttribute('aria-pressed', String(visible));
   });
+  // Sends the credentials once and opens the landing or password-change page.
   const submit = async () => {
     if ($('#signin').disabled) return;
     if (!validation.check()) return;
@@ -214,6 +245,7 @@ function renderLogin() {
   $('#signin').addEventListener('click', submit);
   $('#password').addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
 }
+// Loads the signed-in user's personal or branch details.
 async function renderProfile() {
   content().innerHTML = `
     ${pageIntro('My Profile', 'View your personal and account details.')}
@@ -267,6 +299,7 @@ async function renderProfile() {
       Change password
     </a>`;
 }
+// Displays the password form and submits a validated replacement.
 function renderChangePassword() {
   content().innerHTML = `<section class="narrow"><h2>Change password</h2>
     <p class="muted">8 to 72 characters, with a letter and a digit.</p>
@@ -275,12 +308,15 @@ function renderChangePassword() {
     <label for="again">New password again</label><input id="again" type="password">
     <div><button id="save">Save password</button></div><p id="message" class="FAILED"></p></section>`;
   const validation = liveValidation({
+    // Requires the current password to authorize a change.
     current: value => value ? '' : 'Enter your current password',
+    // Checks the length and characters of the replacement and rejects reuse.
     next: value => {
       if (value.length < 8 || value.length > 72) return 'Use 8 to 72 characters';
       if (!/\p{L}/u.test(value) || !/\p{Nd}/u.test(value)) return 'Include a letter and a digit';
       return value === $('#current').value ? 'Choose a different password' : '';
     },
+    // Checks that the confirmation matches the new password.
     again: value => !value ? 'Confirm your new password' : value !== $('#next').value ? 'Passwords do not match' : ''
   }, {current: ['next'], next: ['again']});
   $('#save').addEventListener('click', async () => {
@@ -293,6 +329,7 @@ function renderChangePassword() {
 }
 
 // ---------- dashboards ----------
+// Loads the customer's accounts and ten most recent transactions.
 async function renderCustomerDashboard() {
   content().innerHTML = `${pageIntro('My dashboard', 'Your accounts and recent activity in one place.')}<div class="quickActions"><a class="button" href="/transactions">New transaction →</a><a class="button secondary" href="/history">View history</a></div><section><h2>My accounts</h2><div id="accounts">${loading}</div></section><section><h2>Latest transactions</h2><div id="latest">${loading}</div></section>`;
   const [accounts, history] = await Promise.all([
@@ -303,6 +340,7 @@ async function renderCustomerDashboard() {
   $('#latest').innerHTML = history.ok ? table(history.data.rows) : `<p class="FAILED">${esc(problem(history))}</p>`;
 }
 
+// Shows totals and reports for the manager's branch or the whole bank.
 async function renderStaffDashboard() {
   const scope = me.role === 'ADMIN' ? 'bank-wide' : 'own branch';
   content().innerHTML = `<div class="dashboardHead">${pageIntro('Overview', `Reporting and transaction activity · ${scope}`)}<button class="secondary" id="refreshDashboard">↻ Refresh</button></div>
@@ -325,6 +363,7 @@ async function renderStaffDashboard() {
   renderReportPanel(d);
 }
 
+// Builds the report picker and displays the selected report.
 function renderReportPanel(d) {
   const base = '/api/reports/';
   const reports = [
@@ -350,13 +389,16 @@ function renderReportPanel(d) {
       </div>
     </section></div>`;
   const validation = liveValidation({
+    // Checks that the report threshold fits a nonnegative 32-bit integer.
     n: v => /^\d+$/.test(v.trim()) && Number(v) <= 2147483647 ? '' : 'Enter a whole number from 0 to 2147483647',
+    // Requires an account number within the report field's length limit.
     reportAccount: v => v.trim() && v.trim().length <= 20 ? '' : 'Enter an account number (up to 20 characters)'
   });
   let chart = null;
   let generation = 0;
   const palette = ['#176b87', '#16a085', '#e5a44a', '#c95362', '#7867ba', '#8495ad', '#4069a8', '#b17d46', '#508d91', '#8264a4'];
 
+  // Disposes of the previous chart and clears its report rows.
   function clearResults() {
     if (chart) { chart.destroy(); chart = null; }
     $('#reportChartWrap').hidden = true;
@@ -365,6 +407,7 @@ function renderReportPanel(d) {
     $('#reportData').classList.remove('hasBoth');
   }
 
+  // Draws a chart when the selected report has chart data.
   function drawReport(kind, rows) {
     if (!kind || !rows.length || typeof Chart === 'undefined') return false;
     let type = 'bar', labels, datasets, note = '';
@@ -393,6 +436,7 @@ function renderReportPanel(d) {
     return true;
   }
 
+  // Loads the selected report and ignores responses from earlier selections.
   async function run(report, url, page = 0) {
     const request = ++generation;
     clearResults();
@@ -421,6 +465,7 @@ function renderReportPanel(d) {
     $('#reportData').classList.toggle('hasBoth', hasChart && showTable);
   }
 
+  // Opens the report or prompts for the filter it needs.
   function selectReport(index) {
     const report = reports[index];
     ++generation;
@@ -435,6 +480,7 @@ function renderReportPanel(d) {
       return;
     }
     $('#reportMessage').textContent = 'Enter a value to run this report.';
+    // Validates the filter before running the selected report.
     const submit = () => {
       if (!validation.check([report.field])) return;
       const value = encodeURIComponent($('#' + report.field).value.trim());
@@ -449,6 +495,7 @@ function renderReportPanel(d) {
 
 
 // ---------- transactions ----------
+// Displays the transaction form and handles submissions and retries.
 async function renderTransactions() {
   const customer = me.role === 'CUSTOMER';
   let accounts = [];
@@ -456,7 +503,7 @@ async function renderTransactions() {
     const res = await api('/api/accounts?size=100');
     if (res.ok) accounts = res.data.rows;
   }
-  // a customer picks from their own accounts; staff type the account number
+  // Shows an account picker when eligible accounts are available, or a text field otherwise.
   const accountField = (id, ownOnly) => (ownOnly && accounts.length > 0)
     ? `<select id="${id}"><option value="">Choose one of your accounts</option>${accounts.map((a) =>
         `<option value="${esc(a.account_number)}">${esc(a.account_number)} (balance ${esc(a.balance)})</option>`).join('')}</select>`
@@ -475,7 +522,9 @@ async function renderTransactions() {
 
   const type = $('#type');
   const validation = liveValidation({
+    // Requires a source account for withdrawals and transfers.
     source: value => type.value === 'DEPOSIT' ? '' : accountError(value),
+    // Checks the destination when required and rejects transfers to the same account.
     destination: value => {
       if (type.value === 'WITHDRAWAL') return '';
       return accountError(value) || (type.value === 'TRANSFER' && value.trim() === $('#source').value.trim()
@@ -483,6 +532,7 @@ async function renderTransactions() {
     },
     amount: amountError
   }, {source: ['destination']});
+  // Updates the account fields and their errors when the operation changes.
   const sync = () => {
     $('#sourceBox').style.display = type.value === 'DEPOSIT' ? 'none' : '';
     $('#destinationBox').style.display = type.value === 'WITHDRAWAL' ? 'none' : '';
@@ -502,6 +552,7 @@ async function renderTransactions() {
   let busy = false;
   let unresolved = false;
 
+  // Sends the request and keeps its ID available for an unconfirmed outcome.
   async function send(body) {
     if (busy) return;
     busy = true;
@@ -553,6 +604,7 @@ async function renderTransactions() {
 }
 
 // ---------- history (paginated) ----------
+// Displays paged history for a customer or a single account.
 function renderHistory() {
   const staff = me.role !== 'CUSTOMER';
   content().innerHTML = `<section><h2>Transaction history</h2>${staff
@@ -563,10 +615,14 @@ function renderHistory() {
     <div id="result"></div></section>`;
   const validation = liveValidation({
     ...(staff ? {customerId: positiveId} : {}),
+    // Lets customers leave the account filter empty to see all their accounts.
     accountNumber: value => !staff && !value.trim() ? '' : accountError(value)
   });
+  // Builds the history URL for a customer ID.
   const customerUrl = (id) => '/api/reports/customer-history/' + encodeURIComponent(id);
+  // Builds the history URL for an account number.
   const accountUrl = (n) => '/api/reports/account-history/' + encodeURIComponent(n);
+  // Loads one history page and connects its paging buttons.
   const show = async (url, page) => {
     $('#result').innerHTML = loading;
     const res = await api(`${url}?page=${page}&size=20`);
@@ -593,17 +649,21 @@ function renderHistory() {
 }
 
 // ---------- accounts (list, search, freeze / unfreeze / close) ----------
+// Displays searchable accounts and the status actions available to managers.
 function renderAccounts() {
   const manager = me.role === 'BRANCH_MANAGER';
   content().innerHTML = `<section><h2>Accounts</h2>
     <input id="q" aria-label="Search account number" placeholder="Account number starts with..."> <button id="search">Search</button>
     <p id="message" class="muted"></p><div id="result"></div></section>`;
+  // Chooses account actions based on the current status.
   const actionButtons = (r) => {
+    // Builds an action button for this account number.
     const button = (action, label) => `<button data-action="${action}" data-account="${esc(r.account_number)}">${label}</button>`;
     if (r.status === 'ACTIVE') return button('FREEZE', 'Freeze') + button('CLOSE', 'Close');
     if (r.status === 'FROZEN') return button('UNFREEZE', 'Unfreeze') + button('CLOSE', 'Close');
     return '';
   };
+  // Fetches a page of matching accounts and connects its status buttons.
   const load = async (page) => {
     $('#result').innerHTML = loading;
     const res = await api(`/api/accounts?page=${page}&size=20&q=${encodeURIComponent($('#q').value.trim())}`);
@@ -632,6 +692,7 @@ function renderAccounts() {
 }
 
 // ---------- staff screens ----------
+// Lets a manager register a walk-in customer or open an additional account.
 function renderWalkIn() {
   const fields = [['firstName', 'First name'], ['lastName', 'Last name'], ['email', 'Email (also the login name)'],
     ['phone', 'Phone (10 to 15 digits)'], ['address', 'Address'], ['dateOfBirth', 'Date of birth', 'date']];
@@ -648,7 +709,9 @@ function renderWalkIn() {
   const validation = liveValidation({
     firstName: requiredText('First name', 50),
     lastName: requiredText('Last name', 50),
+    // Checks the length and format of the email used for the customer's login.
     email: value => value.trim().length <= 100 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value.trim()) ? '' : 'Enter a valid email (up to 100 characters)',
+    // Requires a phone number containing 10 to 15 digits.
     phone: value => /^\d{10,15}$/.test(value.trim()) ? '' : 'Enter 10 to 15 digits',
     address: requiredText('Address', 255),
     dateOfBirth: birthDateError
@@ -684,6 +747,7 @@ function renderWalkIn() {
   });
 }
 
+// Lists branches and lets an administrator register a new one.
 async function renderBranches() {
   const ids = ['name', 'ifscCode', 'address', 'city', 'state', 'postalCode'];
   content().innerHTML = `<section><h2>Branches</h2><div id="list">Loading...</div></section>
@@ -697,12 +761,14 @@ async function renderBranches() {
       <div><button id="create">Create branch</button></div><p id="message"></p></section>`;
   const validation = liveValidation({
     name: requiredText('Branch name', 255),
+    // Checks the branch code after trimming it and converting it to uppercase.
     ifscCode: value => /^[A-Z]{4}0[A-Z0-9]{6}$/.test(value.trim().toUpperCase()) ? '' : 'Use 4 letters, a zero and 6 letters or digits',
     address: requiredText('Address', 255),
     city: requiredText('City', 100),
     state: requiredText('State', 100),
     postalCode: requiredText('Postal code', 20)
   });
+  // Refreshes the branch list from the server.
   const load = async () => {
     const res = await api('/api/admin/branches');
     $('#list').innerHTML = res.ok ? table(res.data) : `<p class="FAILED">${esc(problem(res))}</p>`;
@@ -719,6 +785,7 @@ async function renderBranches() {
   load();
 }
 
+// Lets an administrator create a manager login for a selected branch.
 async function renderStaff() {
   const branches = await api('/api/admin/branches');
   const options = (branches.ok ? branches.data : []).map((b) =>
@@ -728,7 +795,9 @@ async function renderStaff() {
     <label for="branch">Branch</label><select id="branch"><option value="">Choose a branch</option>${options}</select>
     <div><button id="create">Create manager</button></div><p id="message" class="FAILED"></p><div id="result"></div></section>`;
   const validation = liveValidation({
+    // Checks the length and allowed characters of a manager username.
     username: value => /^[A-Za-z0-9._-]{3,50}$/.test(value.trim()) ? '' : 'Use 3 to 50 letters, digits, dots, dashes or underscores',
+    // Requires a branch with a positive ID.
     branch: value => value ? positiveId(value) : 'Choose a branch'
   });
   $('#create').addEventListener('click', async () => {
@@ -761,6 +830,7 @@ const pages = {
   '/staff': { render: renderStaff, roles: ['ADMIN'] }
 };
 
+// Checks the session and role before opening the requested page.
 async function start(historyNavigation = performance.getEntriesByType('navigation')[0]?.type === 'back_forward') {
   await fetch('/api/auth/csrf');   // makes the server write the XSRF-TOKEN cookie
   const res = await api('/api/auth/me', { quiet: true });
@@ -819,6 +889,7 @@ window.addEventListener('pageshow', (event) => {
     start(true).catch(showWorkspaceError);
   }
 });
+// Shows a reload link when the workspace cannot open.
 function showWorkspaceError(error) {
   console.error('Workspace error:', error);
 

@@ -11,16 +11,19 @@ import java.util.List;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
+/** Runs transaction requests concurrently and counts their outcomes. */
 @Component
 public class SimulationRunner {
     private final TransactionService service;
 
+    /** Uses the same transaction service as the banking API. */
     public SimulationRunner(TransactionService service) {
         this.service = service;
     }
 
     private static final Logger log = LoggerFactory.getLogger(SimulationRunner.class);
 
+    /** Limits the number of queued and running requests while workers process the batch. */
     public RunResult run(List<TransactionRequest> requests, int workers, int queueLimit) throws InterruptedException {
 
         if (workers <= 0 || queueLimit <= 0) {
